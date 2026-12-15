@@ -12,6 +12,7 @@
   body { margin: 0; background: #f5f7fb; color: #1f2937; font-family: -apple-system, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif; line-height: 1.6; }
   button { font: inherit; cursor: pointer; border: 0; border-radius: 10px; }
   .wrap { max-width: 920px; margin: 0 auto; padding: 0 20px; }
+  body.wide .wrap { max-width: 1400px; }
 
   /* 상단 바 */
   .top { background: #fff; border-bottom: 1px solid var(--line); position: sticky; top: 0; z-index: 5; }
@@ -82,6 +83,25 @@
   .stu-head .name { font-size: 17px; font-weight: 700; }
   .acts { display: flex; gap: 8px; flex-wrap: wrap; }
   .acts button { margin-top: 10px; padding: 8px 14px; font-weight: 700; font-size: 14px; background: #eef1f6; color: #374151; }
+  /* 표 형태 */
+  .grid-wrap { background: #fff; border-radius: 14px; overflow: auto; }
+  table.rec { width: 100%; border-collapse: collapse; font-size: 14px; }
+  table.rec th { position: sticky; top: 0; background: #f1f3f8; text-align: left; padding: 10px; font-size: 13px; color: #374151; z-index: 1; white-space: nowrap; }
+  table.rec td { border-top: 1px solid var(--line); padding: 10px; vertical-align: top; }
+  table.rec tr.stu:hover td { background: #fafbff; }
+  table.rec td.who { white-space: nowrap; width: 1%; }
+  table.rec td.who b { font-size: 15px; display: block; }
+  table.rec td.txt { width: 32%; line-height: 1.8; }
+  table.rec td.aft { width: 32%; line-height: 1.8; background: #f6fcf8; cursor: text; }
+  table.rec td.aft textarea { width: 100%; min-height: 120px; font: inherit; line-height: 1.8; padding: 6px 8px; border: 2px solid var(--green); border-radius: 8px; resize: vertical; background: #fff; }
+  table.rec td.iss { font-size: 13px; }
+  table.rec td.iss ul { list-style: none; margin: 0; padding: 0; }
+  table.rec td.iss li { padding: 2px 0; }
+  table.rec .mini { display: flex; gap: 4px; margin-top: 6px; }
+  table.rec .mini button { padding: 4px 8px; font-size: 12px; font-weight: 700; background: #eef1f6; color: #374151; border-radius: 6px; }
+  table.rec .mini button.copy { margin: 0; background: #ebfbee; color: var(--green); }
+  table.rec .b { font-size: 12px; color: var(--sub); white-space: nowrap; }
+  table.rec .b.over { color: var(--red); font-weight: 700; }
   .copy { margin-top: 10px; padding: 8px 14px; background: #ebfbee; color: var(--green); font-weight: 700; font-size: 14px; }
   .empty { background: #fff; border-radius: 14px; padding: 30px; text-align: center; color: var(--sub); }
 
@@ -114,7 +134,9 @@
     #report th, #report td { border: 1px solid #ccc; padding: 4px 6px; text-align: left; }
     .stu, .dupsec { break-inside: avoid; border: 1px solid #ddd; padding: 8px 10px; }
     #dupView { display: block !important; margin-top: 10px; }
-    body.noText .stu .text { display: none; }
+    body.noText .stu .text, body.noText table.rec .txt, body.noText table.rec .aft { display: none; }
+    table.rec th { position: static; }
+    table.rec .mini { display: none; }
   }
 </style>
 </head>
@@ -288,6 +310,7 @@ async function ocr(img, label) {
   return data.text;
 }
 function show() {
+  document.body.classList.add('wide');
   $('#start').hidden = true; $('#result').hidden = false; $('#again').hidden = $('#print').hidden = false;
   render(); scrollTo(0, 0);
 }
@@ -334,37 +357,31 @@ function renderList() {
   const list = results.filter(pick);
   const hint = { all: '고칠 곳이 있는 학생만 보여요. 위 칸을 누르면 골라 볼 수 있어요.', error: '꼭 고쳐야 하는 곳이 있는 학생이에요.', warn: '맞는지 한 번 확인해 볼 곳이 있는 학생이에요.', ok: '문제가 없는 학생이에요.' }[view];
   if (!list.length) return `<p class="hint">${hint}</p><div class="empty">해당하는 학생이 없어요 ✅</div>`;
-  return `<p class="hint">${hint}</p>` + list.map(r => card(r, results.indexOf(r))).join('');
+  return `<p class="hint">${hint} "수정 후" 칸을 누르면 직접 고칠 수 있어요.</p>
+  <div class="grid-wrap"><table class="rec">
+    <tr><th>번호</th><th>이름</th><th class="txt">수정 전 <small>(빨강 꼭 고칠 곳 · 노랑 확인)</small></th><th class="aft">수정 후 <small>(초록 = 바뀐 곳)</small></th><th>지적 사항</th></tr>
+    ${list.map(r => row(r, results.indexOf(r))).join('')}
+  </table></div>`;
+}
+
+function row(r, i) {
+  const edited = edits.has(keyOf(r));
+  const lim = LIMITS[r.area], b = bytes(r.text), over = lim && b > lim;
+  return `<tr class="stu" data-i="${i}">
+    <td class="who"><b>${h(r.id)}</b><span class="tag">${h(r.area)}${r.sub && r.sub !== r.area ? ' · ' + h(r.sub) : ''}</span></td>
+    <td class="who">${$('#showNames').checked ? h(r.name || '') : ''}</td>
+    <td class="txt">${marked(r.text, r.iss)}<div class="b${over ? ' over' : ''}">${b.toLocaleString()}${lim ? ' / ' + lim.toLocaleString() : ''} 바이트</div></td>
+    <td class="aft" data-act="edit">${edited ? `<textarea>${h(afterOf(r))}</textarea>` : fixedHtml(r.text, r.iss)}
+      <div class="b left"></div>
+      <div class="mini"><button class="copy" data-act="copy">📋 복사</button>${edited ? '<button data-act="reset">↺ 자동 수정본으로</button>' : ''}</div></td>
+    <td class="iss">${r.iss.length ? `<ul>${r.iss.map(x => `<li class="${x.lv}-t">${x.lv === 'error' ? '🔴' : '🟡'} <b>${h(r.text.slice(x.s, x.e).slice(0, 20))}${x.e - x.s > 20 ? '…' : ''}</b>${x.fix != null ? ` → <b class="ok-t">${h(x.fix) || '(지우기)'}</b>` : ''} <span style="color:var(--sub)">${h(x.msg)}</span></li>`).join('')}</ul>` : '<span class="ok-t">✅ 통과</span>'}</td>
+  </tr>`;
 }
 
 // 수정 후 글: 선생님이 직접 고친 글이 있으면 그것, 없으면 자동 수정본
 const edits = new Map();
 const keyOf = r => `${r.id}|${r.area}|${r.sub || ''}|${r.text}`;
 const afterOf = r => edits.has(keyOf(r)) ? edits.get(keyOf(r)) : applyFixes(r.text, r.iss);
-
-function card(r, i) {
-  const e = r.iss.filter(x => x.lv === 'error').length, w = r.iss.length - e;
-  const lim = LIMITS[r.area], b = bytes(r.text), over = lim && b > lim;
-  const edited = edits.has(keyOf(r));
-  const showName = $('#showNames').checked && r.name;
-  return `<article class="stu" data-i="${i}">
-    <div class="stu-head"><span class="id">${h(r.id)}</span>${showName ? `<span class="name">${h(r.name)}</span>` : ''}
-      <span class="tag">${h(r.area)}${r.sub && r.sub !== r.area ? ' · ' + h(r.sub) : ''}</span>
-      ${e ? `<span class="cnt red">고칠 곳 ${e}</span>` : ''}${w ? `<span class="cnt yel">확인 ${w}</span>` : ''}${!r.iss.length ? '<span class="cnt ok">통과</span>' : ''}
-      <span class="bytes${over ? ' over' : ''}">${lim ? `<span class="bar"><i style="width:${Math.min(100, b / lim * 100)}%"></i></span>` : ''}${b.toLocaleString()}${lim ? ' / ' + lim.toLocaleString() : ''} 바이트</span></div>
-    <div class="ba">
-      <div><h4>수정 전 <span>빨강 = 꼭 고칠 곳, 노랑 = 확인</span></h4><p class="text">${marked(r.text, r.iss)}</p></div>
-      <div><h4>수정 후 ${edited ? '(직접 고침)' : '(자동 수정)'} <span class="left"></span></h4>
-        ${edited ? `<textarea>${h(afterOf(r))}</textarea>` : `<p class="text after">${fixedHtml(r.text, r.iss)}</p>`}</div>
-    </div>
-    ${r.iss.length ? `<ul class="fixes">${r.iss.map(x => `<li class="${x.lv}">${x.lv === 'error' ? '🔴' : '🟡'}
-      <span class="w">${h(r.text.slice(x.s, x.e).slice(0, 30))}${x.e - x.s > 30 ? '…' : ''}</span>${x.fix != null ? ` → <span class="to">${h(x.fix) || '(지우기)'}</span>` : ''}<small>${h(x.msg)}</small></li>`).join('')}</ul>` : ''}
-    <div class="acts">
-      <button class="copy" data-act="copy">📋 수정 후 글 복사</button>
-      ${edited ? '<button data-act="reset">↺ 자동 수정본으로 되돌리기</button>' : '<button data-act="edit">✏️ 직접 고치기</button>'}
-    </div>
-  </article>`;
-}
 
 // 자동으로 바뀐 곳을 초록색으로
 function fixedHtml(text, issues) {
@@ -450,10 +467,12 @@ $('#tiles').addEventListener('click', e => {
   if (v) { view = view === v ? 'all' : v; render(); }
 });
 $('#listView').addEventListener('click', e => {
-  const act = e.target.closest('button')?.dataset.act, art = e.target.closest('.stu');
+  const art = e.target.closest('.stu');
+  const act = e.target.closest('button')?.dataset.act || (e.target.closest('td.aft') && !e.target.closest('textarea') && !edits.has(keyOf(results[art?.dataset.i])) ? 'edit' : null);
   if (!act || !art) return;
   const r = results[art.dataset.i];
   if (act === 'edit') { edits.set(keyOf(r), applyFixes(r.text, r.iss)); render(); document.querySelector(`.stu[data-i="${art.dataset.i}"] textarea`)?.focus(); return; }
+  if (act !== 'copy') return;
   if (act === 'reset') { edits.delete(keyOf(r)); render(); return; }
   // 복사: 권한 창 없이 바로 복사되는 방식 (파일을 더블클릭해 열어도 작동)
   const ta = Object.assign(document.createElement('textarea'), { value: afterOf(r) });
@@ -471,7 +490,7 @@ $('#listView').addEventListener('input', e => {
 });
 $('#showNames').addEventListener('change', render);
 $('#print').addEventListener('click', printReport);
-$('#again').addEventListener('click', () => { sheets = []; edits.clear(); view = 'all'; $('#file').value = ''; $('#result').hidden = true; $('#start').hidden = false; $('#again').hidden = $('#print').hidden = true; });
+$('#again').addEventListener('click', () => { sheets = []; edits.clear(); document.body.classList.remove('wide'); view = 'all'; $('#file').value = ''; $('#result').hidden = true; $('#start').hidden = false; $('#again').hidden = $('#print').hidden = true; });
 $('#demo').addEventListener('click', () => { DEMO.forEach(([t, rows]) => addSheet(t, rows)); show(); });
 $('#file').addEventListener('change', e => load(e.target.files));
 const drop = $('#drop');
