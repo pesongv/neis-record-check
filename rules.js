@@ -138,10 +138,14 @@ function check(text, area = '공통', limit = LIMITS[area] || 0) {
   each(RE.view, (m, s, e) => add(s, e, 'warn', `학생 입장 표현이에요. 교사가 관찰한 표현으로 (${TEACHER_VIEW})`));
   each(/ {2,}/g, (m, s, e) => add(s, e, 'warn', '빈칸이 두 번 이상', ' '));
 
-  // 문장 끝: '~함/~임' 같은 명사형 (마지막 글자 받침 ㅁ)
+  // 문장 끝: 개조식이면 됨 (~함, ~임, ~이끎, ~만듦, '성실한 태도.' 같은 명사 끝)
+  // '~다.', '~요.' 서술형은 고칠 곳, '~하며.', '~하고.'처럼 덜 끝난 문장은 확인
   if (!['수상', '독서', '봉사'].includes(area)) {
     each(/([가-힣])\.(?=\s|$)/g, (m, s) => {
-      if (jong(m[1]) !== 16) add(s, s + 1, 'error', "문장 끝은 '~함', '~임'으로");
+      const j = jong(m[1]);
+      if (j === 16 || j === 10) return; // 받침 ㅁ, ㄻ (명사형 어미)
+      if (/[다요]/.test(m[1])) add(s, s + 1, 'error', "'~다', '~요'로 끝나는 서술형이에요. '~함', '~임' 같은 개조식으로");
+      else if (/[며고서면게지]/.test(m[1])) add(s, s + 1, 'warn', '문장이 덜 끝난 것 같아요. 끝맺음을 확인');
     });
     const t = text.trimEnd();
     if (!t.endsWith('.')) add(t.length - 1, t.length, 'warn', '마침표로 끝나지 않아요');

@@ -150,4 +150,10 @@ assert.strictEqual(findDuplicates([{ id: 'a', area: '세특', text: '특기사�
 const od = [['반', '번호', '내용'], [3, 10, '열 번째 학생 글.'], [3, 2, '두 번째 학생 글.'], [2, 7, '다른 반 학생 글.']];
 assert.deepStrictEqual(sheetRecords(od, 0, 2, idCols(od[0], od.slice(1)), '세특').map(r => r.id), ['2-7', '3-2', '3-10']);
 assert.ok(check('(방과후) 배드민턴 활동에 참여함.', '세특').every(i => i.lv === 'warn'));
+
+// 개조식 문장 끝
+const ends = x => check(x, '세특').filter(i => /서술형|덜 끝난/.test(i.msg)).map(i => i.lv);
+assert.deepStrictEqual(ends('토론을 이끎. 작품을 만듦. 원리를 앎. 성실한 태도. 참여함. 모범생임.'), []);
+assert.deepStrictEqual(ends('친구를 도왔다. 열심히 했어요.'), ['error', 'error']);
+assert.deepStrictEqual(ends('적극적으로 참여하며.'), ['warn']);
 console.log('모든 점검 통과');
