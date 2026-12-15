@@ -250,7 +250,7 @@ function findDuplicates(recs, minSim = 0.6) {
   const pairs = [];
   for (let i = 0; i < recs.length; i++) for (let j = i + 1; j < recs.length; j++) {
     const a = recs[i], b = recs[j];
-    if (a.id === b.id || a.area !== b.area) continue;
+    if (a.id === b.id || a.area !== b.area || norm(a.text).length < 30 || norm(b.text).length < 30) continue;
     const sim = similarity(a.text, b.text);
     if (sim >= minSim) pairs.push({ a, b, sim });
   }
@@ -346,12 +346,20 @@ function splitRecords(fullText) {
 // 엑셀 → 학생별 기록
 // 나이스 엑셀은 한 학생 글이 다음 쪽으로 넘어가면 번호·이름 칸이 빈 줄로 이어져서, 그런 줄은 위 학생 글에 붙임.
 // 쪽마다 반복되는 칸 제목 줄은 건너뜀.
+// 칸 제목처럼 생긴 짧은 글 ('특기사항', '세 부 능 력 및 특 기 사 항', '행동특성 및 종합의견' 등)은 학생 글이 아님
+function isHeaderish(t) {
+  const n = String(t).replace(/[\s·.:：()\[\]]/g, '');
+  if (!n || n.length > 25 || /[.!?]\s*$/.test(String(t).trim())) return false;
+  return /(특기사항|종합의견|세부능력|활동상황|발달상황|활동내용|이수시간|영역|과목|시간|비고)$/.test(n)
+    || String(t).split(/[\s(/)]+/).filter(Boolean).every(w => TABLE_WORDS.has(w));
+}
+
 function sheetRecords(rows, hd, col, ids, area) {
   const recs = [], norm = v => String(v ?? '').replace(/\s/g, '');
   const headKey = rows[hd].map(norm).join('|');
   rows.slice(hd + 1).forEach((r, n) => {
     const text = String(r[col] ?? '').trim();
-    if (r.map(norm).join('|') === headKey || norm(r[col]) === norm(rows[hd][col])) return; // 반복 제목 줄
+    if (r.map(norm).join('|') === headKey || norm(r[col]) === norm(rows[hd][col]) || isHeaderish(text)) return; // 반복 제목 줄
     const id = studentId(r, ids), name = ids.name >= 0 ? String(r[ids.name] ?? '').trim() : '';
     const prev = recs[recs.length - 1];
     if (prev && ((!id && !name) || (!id && name === prev.name) || (id && id === prev.id && name === prev.name))) { // 이어지는 줄
@@ -364,4 +372,4 @@ function sheetRecords(rows, hd, col, ids, area) {
   return recs.filter(r => r.text);
 }
 
-if (typeof module !== 'undefined') module.exports = { sheetRecords, studentId, splitRecords, check, applyFixes, bytes, LIMITS, guessArea, findHeader, pickTextCol, idCols, AREAS, similarity, findDuplicates };
+if (typeof module !== 'undefined') module.exports = { isHeaderish, sheetRecords, studentId, splitRecords, check, applyFixes, bytes, LIMITS, guessArea, findHeader, pickTextCol, idCols, AREAS, similarity, findDuplicates };

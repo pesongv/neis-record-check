@@ -1,6 +1,6 @@
 // 실행: node test.js  (규칙을 고친 뒤 깨진 게 없는지 확인)
 const assert = require('assert');
-const { sheetRecords, studentId, idCols, splitRecords, check, applyFixes, bytes, LIMITS, findHeader, pickTextCol, guessArea, similarity, findDuplicates } = require('./rules.js');
+const { isHeaderish, sheetRecords, studentId, idCols, splitRecords, check, applyFixes, bytes, LIMITS, findHeader, pickTextCol, guessArea, similarity, findDuplicates } = require('./rules.js');
 const msgs = (t, a) => check(t, a).map(i => `${i.lv}:${t.slice(i.s, i.e)}`);
 
 assert.deepStrictEqual(msgs('발표 활동에 적극적으로 참여함. 협력하는 모습을 보임.'), []);
@@ -137,4 +137,12 @@ const sr = sheetRecords(pg, 0, 3, idCols(pg[0], pg.slice(1)), '세특');
 assert.deepStrictEqual(sr.map(r => r.id + '|' + r.text), [
   '3-5|배드민턴 단원에서 기본 기술을 꾸준히 연습하며 협력하는 모습을 보임. 경기 규칙을 잘 지킴.',
   '3-6|농구 수업에서 패스를 연습함. 수비 전략을 친구들과 토의함.']);
+
+// 제목처럼 생긴 칸은 학생 글이 아님
+for (const x of ['특기사항', '세 부 능 력 및 특 기 사 항', '행동특성 및 종합의견', '자율·자치활동 특기사항', '과목 시간']) assert.ok(isHeaderish(x), x);
+for (const x of ['성실하게 참여함.', '배드민턴 단원에서 기본 기술을 꾸준히 연습함', '친구를 배려하는 태도가 돋보임.']) assert.ok(!isHeaderish(x), x);
+const hdr = [['번호', '성명', '내용'], [1, '가', '특기사항'], [2, '나', '특 기 사 항'], [3, '다', '친구를 배려하는 태도가 돋보임.']];
+assert.deepStrictEqual(sheetRecords(hdr, 0, 2, idCols(hdr[0], hdr.slice(1)), '행발').map(r => r.id), ['3번']);
+// 짧은 글끼리는 중복 비교 안 함
+assert.strictEqual(findDuplicates([{ id: 'a', area: '세특', text: '특기사항 없음' }, { id: 'b', area: '세특', text: '특기사항 없음' }]).pairs.length, 0);
 console.log('모든 점검 통과');
