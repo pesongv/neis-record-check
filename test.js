@@ -98,7 +98,8 @@ assert.deepStrictEqual(pr.map(r => `${r.id}|${r.area}|${r.sub || ''}`), [
   '3-5|자율|자율', '3-5|동아리|동아리', '3-5|진로|진로', '3-5|세특|국어', '3-5|세특|체육', '3-5|행발|', '3-6|행발|']);
 assert.strictEqual(pr[0].text, '학급 회의에서 의견을 조율하며 규칙을 정하는 데 기여함.');
 assert.strictEqual(pr[2].text, '진로 탐색 활동에서 체육 교사의 역할을 조사함. 진로 검사 결과를 바탕으로 계획을 세움.');
-assert.ok(!JSON.stringify(pr).includes('주민') && !JSON.stringify(pr).includes('가상학생')); // 개인정보·이름 안 나옴
+assert.ok(!JSON.stringify(pr).includes('주민') && pr.every(r => !r.text.includes('가상학생'))); // 주민번호 없음, 이름은 내용에 안 섞임
+assert.strictEqual(pr[0].name, '가상학생'); assert.strictEqual(pr.at(-1).id, '3-6');
 // 반·번호 줄이 없는 출력본
 assert.deepStrictEqual(splitRecords('1. 인적·학적사항\n9. 행동특성 및 종합의견\n친구를 배려하는 태도가 돋보임.\n1. 인적·학적사항\n9. 행동특성 및 종합의견\n학급 일에 성실히 참여함.').map(r => r.id), ['학생1', '학생2']);
 
@@ -123,5 +124,5 @@ assert.deepStrictEqual(sid(['성명', '내용'], [['가', '글']]), [null]); // 
 // 나이스식 띄어 쓴 칸 제목 + 위에 제목 줄
 const nr = [['2026학년도 세부능력 및 특기사항'], ['', ''], ['학년', '반', '번 호', '성 명', '세부능력 및 특기사항'], [1, 3, 5, '가', '글']];
 assert.strictEqual(findHeader(nr), 2);
-assert.deepStrictEqual(idCols(nr[2], nr.slice(3)), { ban: 1, num: 2 });
+assert.deepStrictEqual(idCols(nr[2], nr.slice(3)), { ban: 1, num: 2, name: 3 });
 console.log('모든 점검 통과');

@@ -196,17 +196,18 @@ function idCols(head, body = []) {
   const H = head.map(c => String(c ?? '').replace(/[\s·.\/()-]/g, ''));
   const f = re => H.findIndex(c => re.test(c));
   let num = f(/^(출석)?번호?$|^학번$|^(학년)?반번호$/), ban = f(/^(학급|학?반)$/);
-  if (num >= 0) return { ban, num };
+  const name = f(/^(성명|이름|학생명|학생이름)$/);
+  if (num >= 0) return { ban, num, name };
   const cols = head.map((_, c) => body.map(r => String(r[c] ?? '').trim()).filter(Boolean));
   const share = (vs, re) => vs.length > 0 && vs.filter(v => re.test(v)).length / vs.length >= 0.8;
   num = cols.findIndex(vs => share(vs, /^\d{4,5}$/) || share(vs, /\d+\s*반\D*\d+/)); // 학번, '3반 5번'
-  if (num >= 0) return { ban: -1, num };
+  if (num >= 0) return { ban: -1, num, name };
   const small = c => share(cols[c], /^\d{1,2}$/) && cols[c].every(v => !/^\d+$/.test(v) || (+v >= 1 && +v <= 60));
   const distinct = c => new Set(cols[c]).size;
   num = cols.map((_, c) => c).filter(small).sort((a, b) => distinct(b) - distinct(a))[0] ?? -1;
   if (num >= 0 && distinct(num) < 3) num = -1;
   if (num > 0 && ban < 0 && small(num - 1) && distinct(num - 1) <= 20) ban = num - 1; // 번호 바로 왼쪽이 반
-  return { ban, num };
+  return { ban, num, name };
 }
 
 // 한 줄 → '3-5' 같은 학생 표시 (못 찾으면 null)
@@ -293,10 +294,10 @@ const isProse = l => (l.match(/[가-힣]/g) || []).length >= 8 && !l.split(/[\s(
 
 function splitRecords(fullText) {
   const recs = [];
-  let stu = null, n = 0, area = null, sub = null, buf = [];
+  let stu = null, n = 0, area = null, sub = null, buf = [], name = '';
   const flush = () => {
     const text = buf.join(' ').replace(/\s+/g, ' ').trim();
-    if (stu && area && text) recs.push({ id: stu, area, ...(sub && { sub }), text });
+    if (stu && area && text) recs.push({ id: stu, ...(name && { name }), area, ...(sub && { sub }), text });
     buf = [];
   };
   // PDF에 따라 띄어쓰기가 보이지 않는 특수 문자로 나와서 빈칸으로 바꿈
@@ -307,14 +308,18 @@ function splitRecords(fullText) {
     if (!line || /\d{6}\s*-\s*\d{7}/.test(line)) continue; // 주민등록번호가 있는 줄은 절대 읽지 않음
     // 'N학년 N반 N번' 줄: 학생 바뀜 (이름이 같이 있는 줄이라 내용으로 쓰지 않음)
     const s = line.match(STU_RE);
-    if (s) { const id = `${s[2]}-${s[3]}`; if (id !== stu) { flush(); stu = id; area = sub = null; } continue; }
+    if (s) {
+      const id = `${s[2]}-${s[3]}`;
+      if (id !== stu) { flush(); stu = id; area = sub = null; name = (line.slice(s.index + s[0].length).match(/^\s*([가-힣]{2,5})/) || [])[1] || ''; }
+      continue;
+    }
     if (/학교생활기록부/.test(line)) continue;
     const sec = line.match(SECTION_RE);
     if (sec) {
       flush(); sub = null;
       area = SECTION_AREA[sec[1]] || null; // 인적·출결·학교폭력 등은 null → 읽지 않음
       // 반·번호 줄이 없는 출력본: '1. 인적' 제목마다 새 학생
-      if (sec[1] === '인적' && (!stu || recs.some(r => r.id === stu))) stu = `학생${++n}`;
+      if (sec[1] === '인적' && (!stu || recs.some(r => r.id === stu))) { stu = `학생${++n}`; name = ''; }
       continue;
     }
     if (!area) continue;
