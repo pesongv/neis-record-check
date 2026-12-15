@@ -36,6 +36,23 @@
   .error-t { color: #c62828; } .warn-t { color: #b26a00; } .ok-t { color: #2e7d32; }
   ul { margin: 0; padding-left: 18px; }
   select { font-size: 14px; padding: 2px 4px; }
+  button { font-size: 14px; padding: 6px 12px; border: 0; border-radius: 6px; background: #1f3a5f; color: #fff; cursor: pointer; }
+  #report { display: none; }
+  #report h1 { font-size: 20px; margin: 0 0 6px; }
+  #report table { font-size: 12px; }
+  .sign { margin-top: 14px; text-align: right; }
+  /* 인쇄·PDF: 조작 화면은 숨기고 결과만 */
+  @media print {
+    @page { size: A4; margin: 12mm; }
+    body { background: #fff; font-size: 11px; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    header, .safe, #drop, main > .bar, details.limits, .card .bar { display: none !important; }
+    main { padding: 0; max-width: none; }
+    #report { display: block; }
+    .card { box-shadow: none; border: 1px solid #ccc; padding: 10px; margin: 10px 0; }
+    table { font-size: 11px; }
+    tr { break-inside: avoid; }
+    body.noText .txt { display: none; }
+  }
 </style>
 </head>
 <body>
@@ -51,11 +68,14 @@
       <option value="0.5">50% 이상</option><option value="0.6" selected>60% 이상</option>
       <option value="0.7">70% 이상</option><option value="0.8">80% 이상</option></select></label>
     <span>🔴 확실한 오류 · 🟡 확인 필요 · ✅ 통과</span>
+    <label><input type="checkbox" id="withText"> 보고서에 본문 포함</label>
+    <button id="print">🖨️ 점검 보고서 인쇄·PDF</button>
   </div>
   <details class="limits"><summary>바이트 한도 설정 (0 = 검사 안 함)</summary>
     <p class="note">진로 1,500·행동특성 900은 2026학년도 축소 기준입니다. 나머지 숫자는 2026 기재요령에서 확인해 주세요. 바꾼 값은 이 브라우저에 저장됩니다.</p>
     <div id="limits"></div>
   </details>
+  <div id="report"></div>
   <div id="out"></div>
 </main>
 <script src="lib/xlsx.full.min.js"></script>
@@ -64,6 +84,7 @@
 const $ = s => document.querySelector(s);
 const h = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const sheets = [];
+let stats = { sheets: [], dup: null };
 Object.assign(LIMITS, JSON.parse(localStorage.getItem('limits') || '{}'));
 $('#limits').innerHTML = AREAS.map(a =>
   `<label>${a} <input type="number" min="0" step="100" data-area="${a}" value="${LIMITS[a] || 0}"></label>`).join('');
@@ -106,10 +127,15 @@ function recsOf(sh) {
   })).filter(r => r.text.trim());
 }
 
+// ['행발','행발','세특'] → '행발 (2번), 세특'
+const areaCount = as => Object.entries(as.reduce((m, a) => (m[a] = (m[a] || 0) + 1, m), {}))
+  .map(([a, n]) => n > 1 ? `${a} (${n}번)` : a).join(', ');
+
 function renderDup() {
   const recs = sheets.flatMap(recsOf);
   if (!recs.length) return '';
   const { pairs, shared, inner } = findDuplicates(recs, +$('#minSim').value);
+  stats.dup = { n: recs.length, pairs: pairs.length, shared: shared.length, inner: inner.length };
   const none = '<tr><td colspan="9">찾은 것이 없습니다. ✅</td></tr>';
   return `<div class="card dup"><h2>🔁 중복 검사 (불러온 파일 전체, ${recs.length}건)</h2>
     <h3>① 학생끼리 비슷한 기록 (${pairs.length}쌍)</h3>
@@ -124,12 +150,13 @@ function renderDup() {
     <h3>③ 한 학생 안에서 반복된 문장 (${inner.length}개)</h3>
     <p class="note">같은 학생의 여러 영역(창체·세특·행발 등)에 같은 문장이 들어갔는지 봅니다. 여러 파일을 같이 불러오세요.</p>
     <table><tr><th>학생</th><th>영역</th><th>문장</th></tr>${inner.map(e =>
-      `<tr><td><b>${h(e.id)}</b></td><td>${h(e.areas.join(', '))}</td><td>${h(e.text)}</td></tr>`).join('') || none}</table>
+      `<tr><td><b>${h(e.id)}</b></td><td>${h(areaCount(e.areas))}</td><td>${h(e.text)}</td></tr>`).join('') || none}</table>
   </div>`;
 }
 
 function render() {
   const only = $('#onlyBad').checked;
+  stats = { sheets: [], dup: null };
   $('#out').innerHTML = renderDup() + sheets.map((sh, k) => {
     let err = 0, warn = 0, ok = 0, trs = '';
     recsOf(sh).forEach(({ id, text }) => {
@@ -144,6 +171,7 @@ function render() {
           `<li class="${i.lv}-t">${i.lv === 'error' ? '🔴' : '🟡'} <b>${h(text.slice(i.s, i.e))}</b> ${h(i.msg)}</li>`).join('') + '</ul>'
           : '<span class="ok-t">✅ 통과</span>'}</td></tr>`;
     });
+    stats.sheets.push({ title: sh.title, area: sh.area, err, warn, ok, col: sh.head[sh.col] });
     const opt = (v, t, sel) => `<option value="${v}"${sel ? ' selected' : ''}>${h(t)}</option>`;
     return `<div class="card"><h2>${h(sh.title)}</h2>
       <div class="bar">
@@ -151,9 +179,34 @@ function render() {
         <label>영역 <select data-k="${k}" data-f="area">${AREAS.map(a => opt(a, a, a === sh.area)).join('')}</select></label>
       </div>
       <div class="sum"><span class="error-t">🔴 ${err}</span><span class="warn-t">🟡 ${warn}</span><span class="ok-t">✅ ${ok}명 통과</span></div>
-      <table><tr><th>학생</th><th>길이</th><th>내용</th><th>지적 사항</th></tr>${trs || '<tr><td colspan="4">표시할 학생이 없습니다.</td></tr>'}</table></div>`;
+      <table><tr><th>학생</th><th>길이</th><th class="txt">내용</th><th>지적 사항</th></tr>${trs || '<tr><td colspan="4">표시할 학생이 없습니다.</td></tr>'}</table></div>`;
   }).join('');
 }
+
+// 보고서 머리말: 언제, 무엇을, 어떤 기준으로 점검했는지 (학생은 반-번호로만)
+function printReport() {
+  if (!sheets.length) return;
+  $('#onlyBad').checked = true;
+  render();
+  const t = stats.sheets.reduce((a, x) => ({ err: a.err + x.err, warn: a.warn + x.warn, ok: a.ok + x.ok }), { err: 0, warn: 0, ok: 0 });
+  const d = stats.dup;
+  const lim = Object.entries(LIMITS).filter(([, v]) => v).map(([k, v]) => `${k} ${v.toLocaleString()}`).join(' · ');
+  $('#report').innerHTML = `<div class="card">
+    <h1>학교생활기록부 점검 보고서</h1>
+    <p class="note">점검 일시 ${new Date().toLocaleString('ko-KR')} · 학생은 반-번호로만 표시 · 나이스 생기부 점검 프로그램으로 자동 점검</p>
+    <table>
+      <tr><th>파일 · 시트</th><th>영역</th><th>점검한 열</th><th>🔴 오류</th><th>🟡 확인 필요</th><th>✅ 통과</th></tr>
+      ${stats.sheets.map(x => `<tr><td>${h(x.title)}</td><td>${h(x.area)}</td><td>${h(x.col)}</td><td>${x.err}</td><td>${x.warn}</td><td>${x.ok}명</td></tr>`).join('')}
+      <tr><th colspan="3">합계</th><th>${t.err}</th><th>${t.warn}</th><th>${t.ok}명</th></tr>
+    </table>
+    <p>중복 검사 (${d.n}건, 글자 겹침 ${Math.round($('#minSim').value * 100)}% 이상): 학생끼리 비슷한 기록 <b>${d.pairs}쌍</b> · 여러 학생 공통 문장 <b>${d.shared}개</b> · 한 학생 안 반복 문장 <b>${d.inner}개</b></p>
+    <p class="note">바이트 한도: ${h(lim) || '없음'}</p>
+    <p class="sign">점검자 __________ (인) &nbsp;&nbsp; 확인 __________ (인)</p>
+  </div>`;
+  document.body.classList.toggle('noText', !$('#withText').checked);
+  window.print();
+}
+$('#print').addEventListener('click', printReport);
 
 $('#out').addEventListener('change', e => {
   const { k, f } = e.target.dataset;
