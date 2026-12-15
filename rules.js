@@ -251,4 +251,63 @@ function findDuplicates(recs, minSim = 0.6) {
   return { pairs, shared, inner };
 }
 
-if (typeof module !== 'undefined') module.exports = { check, applyFixes, bytes, LIMITS, guessArea, findHeader, pickTextCol, idCols, AREAS, similarity, findDuplicates };
+// ---------- PDF·스캔 글 → 학생별 기록 ----------
+// 나이스 출력본의 목차 제목으로 영역을 나눔. 인적·학적, 출결, 학교폭력은 개인정보라 읽지 않음.
+const SECTION_RE = /^\s*\d{1,2}\s*[.．]\s*(인적|학적|출결|수상|자격|학교폭력|창의적|교과학습|자유학기|독서|행동특성)/;
+const SECTION_AREA = { 수상: '수상', 창의적: '창체', 교과학습: '세특', 자유학기: '자유학기', 독서: '독서', 행동특성: '행발' };
+const SUB_RE = /^\s*(?:\d\s+)?(자율(?:[-·ㆍ.\s]*자치)?|동아리|진로|봉사)(?:\s*활동(?=[\s\d]|$)[\d.\s]*|\s+\d+\s+)/; // '진로활동 17' 처럼 활동·시간이 붙어야 제목
+const SUB_AREA = { 자율: '자율', 동아리: '동아리', 진로: '진로', 봉사: '봉사' };
+const SUBJECT_RE = /^\s*(?:\(\d학기\)\s*)?([가-힣ⅠⅡⅢ·\s]{1,12}?)\s*[:：]\s*/;
+const STU_RE = /(\d)\s*학년\s*(\d{1,2})\s*반\s*(\d{1,2})\s*번/;
+// 표 머리글 줄(학년 영역 시간 …)과 숫자 줄은 내용이 아니라서 버림
+const TABLE_WORDS = new Set('학년 학기 영역 시간 이수시간 특기사항 세부능력 및 과목 교과 원점수 과목평균 표준편차 성취도 수강자수 석차등급 구분 활동내용 일자 기간 장소 주관기관명 누계시간 도서명 저자 비고'.split(' '));
+const isProse = l => (l.match(/[가-힣]/g) || []).length >= 8 && !l.split(/[\s(/)]+/).filter(Boolean).every(w => TABLE_WORDS.has(w) || !/[가-힣]/.test(w));
+
+function splitRecords(fullText) {
+  const recs = [];
+  let stu = null, n = 0, area = null, sub = null, buf = [];
+  const flush = () => {
+    const text = buf.join(' ').replace(/\s+/g, ' ').trim();
+    if (stu && area && text) recs.push({ id: stu, area, ...(sub && { sub }), text });
+    buf = [];
+  };
+  // PDF에 따라 띄어쓰기가 보이지 않는 특수 문자로 나와서 빈칸으로 바꿈
+  const clean = String(fullText).replace(/[\u0000-\u0009\u000b\u000c\u000e-\u001f\u00a0\u2000-\u200b\u3000]/g, ' ')
+    .replace(/[|｜│┃ㅣ]/g, ' '); // 스캔에서 표 테두리가 글자로 읽힌 것
+  for (const raw of clean.split(/\r?\n/)) {
+    const line = raw.trim();
+    if (!line || /\d{6}\s*-\s*\d{7}/.test(line)) continue; // 주민등록번호가 있는 줄은 절대 읽지 않음
+    // 'N학년 N반 N번' 줄: 학생 바뀜 (이름이 같이 있는 줄이라 내용으로 쓰지 않음)
+    const s = line.match(STU_RE);
+    if (s) { const id = `${s[2]}-${s[3]}`; if (id !== stu) { flush(); stu = id; area = sub = null; } continue; }
+    if (/학교생활기록부/.test(line)) continue;
+    const sec = line.match(SECTION_RE);
+    if (sec) {
+      flush(); sub = null;
+      area = SECTION_AREA[sec[1]] || null; // 인적·출결·학교폭력 등은 null → 읽지 않음
+      // 반·번호 줄이 없는 출력본: '1. 인적' 제목마다 새 학생
+      if (sec[1] === '인적' && (!stu || recs.some(r => r.id === stu))) stu = `학생${++n}`;
+      continue;
+    }
+    if (!area) continue;
+    if (area === '창체' || SUB_AREA[sub]) {
+      const m = line.match(SUB_RE);
+      const ns = m && (m[1].startsWith('자율') ? '자율' : m[1]);
+      if (m && ns !== sub) {
+        flush(); sub = ns; area = SUB_AREA[ns];
+        const rest = line.slice(m[0].length);
+        if (isProse(rest)) buf.push(rest);
+        continue;
+      }
+    }
+    if (area === '세특') {
+      const m = line.match(SUBJECT_RE);
+      if (m && isProse(line)) { flush(); sub = m[1].trim(); buf.push(line.slice(m[0].length)); continue; }
+    }
+    if (isProse(line)) buf.push(line);
+  }
+  flush();
+  return recs;
+}
+
+if (typeof module !== 'undefined') module.exports = { splitRecords, check, applyFixes, bytes, LIMITS, guessArea, findHeader, pickTextCol, idCols, AREAS, similarity, findDuplicates };

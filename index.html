@@ -3,6 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- 잠금 장치: 브라우저가 이 페이지에서 바깥 인터넷 주소로 보내는 연결·이미지·양식 전송을 모두 막음 -->
+<meta http-equiv="Content-Security-Policy" content="connect-src 'self' blob: data:; img-src 'self' blob: data:; form-action 'none'; frame-src 'none'; object-src 'none'; base-uri 'none'">
 <title>나이스 생기부 점검</title>
 <style>
   :root { --blue: #3b5bdb; --red: #e03131; --red-bg: #fff0f0; --yel: #e8890c; --yel-bg: #fff8e6; --green: #2f9e44; --line: #e9ecef; --sub: #6b7280; }
@@ -84,6 +86,10 @@
   .grid { display: flex; flex-wrap: wrap; gap: 10px 18px; margin: 10px 0; }
   .grid input { width: 72px; font: inherit; padding: 2px 6px; border: 1px solid #d0d5dd; border-radius: 6px; }
   #report { display: none; }
+  #busy { position: fixed; inset: 0; background: #ffffffd9; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; z-index: 20; font-size: 17px; font-weight: 600; }
+  #busy[hidden] { display: none; }
+  .spin { width: 44px; height: 44px; border: 5px solid #dbe4ff; border-top-color: var(--blue); border-radius: 50%; animation: spin 1s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
   .toast { position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%); background: #1f2937; color: #fff; padding: 10px 18px; border-radius: 10px; opacity: 0; transition: .2s; pointer-events: none; }
   .toast.on { opacity: 1; }
   @media (max-width: 680px) { .tiles { grid-template-columns: repeat(2, 1fr); } .pair { grid-template-columns: 1fr; } #start h1 { font-size: 26px; } }
@@ -115,17 +121,17 @@
     <h1>엑셀 파일만 넣으면<br>생기부 점검 끝!</h1>
     <p class="lead">금지어 · 맞춤법 · 띄어쓰기 · 중복 문장 · 바이트를 한 번에 확인해요</p>
     <div class="steps">
-      <div class="step"><b><i>1</i>파일 넣기</b><span>나이스에서 받은 엑셀</span></div>
+      <div class="step"><b><i>1</i>파일 넣기</b><span>나이스에서 받은 엑셀·PDF</span></div>
       <div class="step"><b><i>2</i>빨간 곳 확인</b><span>무엇을 고칠지 알려줘요</span></div>
       <div class="step"><b><i>3</i>고치고 인쇄</b><span>고친 글 복사 · 보고서</span></div>
     </div>
     <label class="drop" id="drop">
       <div class="icon">📂</div>
-      <b>엑셀 파일을 여기에 끌어다 놓으세요</b>
-      <span>.xlsx · .xls · .csv</span><br>
+      <b>파일을 여기에 끌어다 놓으세요</b>
+      <span>엑셀 · PDF · 스캔 이미지(jpg, png)</span><br>
       <span class="pick">파일 고르기</span>
       <small>세특 · 창체 · 행발 파일을 한꺼번에 넣으면 학생 간 중복 문장까지 찾아요</small>
-      <input id="file" type="file" accept=".xlsx,.xls,.csv" multiple hidden>
+      <input id="file" type="file" accept=".xlsx,.xls,.csv,.pdf,.png,.jpg,.jpeg" multiple hidden>
     </label>
     <button class="demo" id="demo">처음이세요? 예시 파일로 먼저 해보기 →</button>
     <div class="lock">🔒 파일은 이 컴퓨터 밖으로 나가지 않아요. 인터넷 어디에도 올라가지 않습니다.</div>
@@ -150,6 +156,7 @@
     </details>
   </section>
 </main>
+<div id="busy" hidden><div class="spin"></div><div id="busyMsg"></div></div>
 <div class="toast" id="toast"></div>
 
 <script src="lib/xlsx.full.min.js"></script>
@@ -183,12 +190,91 @@ function addSheet(title, rows, hint = '') {
 async function load(files) {
   for (const f of files) {
     try {
-      const wb = XLSX.read(await f.arrayBuffer(), { type: 'array' });
-      for (const name of wb.SheetNames)
-        addSheet(`${f.name} · ${name}`, XLSX.utils.sheet_to_json(wb.Sheets[name], { header: 1, defval: '' }));
-    } catch { toast(`${f.name}: 엑셀 파일을 읽지 못했어요`); }
+      if (/\.pdf$/i.test(f.name)) addText(f.name, await readPdf(f));
+      else if (/\.(png|jpe?g)$/i.test(f.name)) addText(f.name, await ocr(f, f.name));
+      else {
+        const wb = XLSX.read(await f.arrayBuffer(), { type: 'array' });
+        for (const name of wb.SheetNames)
+          addSheet(`${f.name} · ${name}`, XLSX.utils.sheet_to_json(wb.Sheets[name], { header: 1, defval: '' }));
+      }
+    } catch (e) { toast(e.userMsg || `${f.name}: 파일을 읽지 못했어요`); console.error(e); }
   }
+  busy();
   if (sheets.length) show();
+}
+
+// PDF·스캔에서 뽑은 글 → 학생별 기록.
+// 목차·반번호를 못 찾으면 글을 보여주지 않음 (이름·주민번호가 섞여 있을 수 있어서)
+function addText(name, text) {
+  const recs = splitRecords(text);
+  if (!recs.length) throw Object.assign(new Error('nostruct'), { userMsg: `${name}: 생기부 목차(예: 9. 행동특성 및 종합의견)를 찾지 못했어요. 나이스 출력 PDF인지 확인해 주세요` });
+  sheets.push({ title: name, recs, kind: 'text' });
+}
+
+// 필요할 때만 불러오기 (모두 이 폴더 안의 파일)
+const loaded = {};
+const need = src => loaded[src] ||= new Promise((ok, no) => document.head.append(Object.assign(document.createElement('script'), { src, onload: ok, onerror: no })));
+const busy = msg => { $('#busy').hidden = !msg; $('#busyMsg').textContent = msg || ''; };
+
+async function readPdf(f) {
+  busy(`${f.name} 여는 중…`);
+  await need('lib/pdf.min.js');
+  await need('lib/pdf.worker.min.js'); // 작업을 이 창 안에서 처리 (더블클릭으로 열어도 작동)
+  const task = pdfjsLib.getDocument({ data: new Uint8Array(await f.arrayBuffer()), isEvalSupported: false });
+  task.onPassword = (give, reason) => {
+    const pw = prompt(reason === 2 ? '비밀번호가 틀렸어요. 다시 입력해 주세요.' : `${f.name}\nPDF 비밀번호를 입력해 주세요.`);
+    pw == null ? task.destroy() : give(pw);
+  };
+  const pdf = await task.promise;
+  let text = '';
+  for (let p = 1; p <= pdf.numPages; p++) {
+    busy(`${f.name} 읽는 중… ${p} / ${pdf.numPages}쪽`);
+    const page = await pdf.getPage(p);
+    let lines = pageLines((await page.getTextContent()).items);
+    if (lines.replace(/\s/g, '').length < 20) { // 글자가 거의 없으면 스캔본 → 글자 인식
+      const vp = page.getViewport({ scale: 2 });
+      const cv = Object.assign(document.createElement('canvas'), { width: vp.width, height: vp.height });
+      await page.render({ canvasContext: cv.getContext('2d'), viewport: vp }).promise;
+      lines = await ocr(cv, `${f.name} ${p}쪽`);
+    }
+    text += lines + '\n';
+  }
+  return text;
+}
+
+// PDF 글 조각들을 줄로 묶기: 높이가 같으면 한 줄, 간격이 벌어지면 띄어쓰기
+function pageLines(items) {
+  const rows = [];
+  for (const it of items) {
+    if (!it.str.trim()) continue;
+    const [x, y] = [it.transform[4], it.transform[5]];
+    let row = rows.find(r => Math.abs(r.y - y) < 3);
+    if (!row) rows.push(row = { y, items: [] });
+    row.items.push({ x, w: it.width, s: it.str, size: Math.hypot(it.transform[0], it.transform[1]) || 10 });
+  }
+  return rows.sort((a, b) => b.y - a.y).map(r => {
+    r.items.sort((a, b) => a.x - b.x);
+    return r.items.reduce((out, it, i) => {
+      const prev = r.items[i - 1];
+      return out + (prev && it.x - (prev.x + prev.w) > it.size * 0.2 ? ' ' : '') + it.s;
+    }, '');
+  }).join('\n');
+}
+
+// 스캔 이미지 글자 인식 (한국어). 프로그램 폴더 안의 인식 모델만 씀.
+let ocrWorker;
+async function ocr(img, label) {
+  if (location.protocol === 'file:')
+    throw Object.assign(new Error('file'), { userMsg: '스캔 글자 인식은 공유 링크(웹 주소)로 열었을 때만 돼요. 엑셀·PDF는 지금도 돼요.' });
+  busy(`${label}: 글자 인식 준비 중… (처음 한 번은 조금 걸려요)`);
+  await need('lib/ocr/tesseract.min.js');
+  const abs = p => new URL(p, location.href).href;
+  ocrWorker ||= await Tesseract.createWorker('kor', 1, {
+    workerPath: abs('lib/ocr/worker.min.js'), corePath: abs('lib/ocr/core'), langPath: abs('lib/ocr/lang'),
+    logger: m => m.status === 'recognizing text' && busy(`${label}: 글자 인식 중… ${Math.round(m.progress * 100)}%`),
+  });
+  const { data } = await ocrWorker.recognize(img);
+  return data.text;
 }
 function show() {
   $('#start').hidden = true; $('#result').hidden = false; $('#again').hidden = $('#print').hidden = false;
@@ -197,6 +283,7 @@ function show() {
 
 // 시트 → 학생별 기록 (학생은 반-번호로만, 이름 칸은 쓰지 않음)
 function recsOf(sh) {
+  if (sh.recs) return sh.recs;
   const { ban, num } = sh.ids;
   return sh.rows.slice(sh.hd + 1).map((r, n) => ({
     id: num >= 0 ? (ban >= 0 ? `${r[ban]}-${r[num]}` : `${r[num]}번`) : `${sh.hd + n + 2}행`,
@@ -214,7 +301,10 @@ function render() {
   const dn = dup.pairs.length + dup.shared.length + dup.inner.length;
 
   const opt = (v, t, sel) => `<option value="${h(v)}"${sel ? ' selected' : ''}>${h(t)}</option>`;
-  $('#files').innerHTML = sheets.map((sh, k) => `<div>📄 <b>${h(sh.title)}</b> ·
+  $('#files').innerHTML = sheets.map((sh, k) => sh.recs
+    ? `<div>📄 <b>${h(sh.title)}</b> · 학생 ${new Set(sh.recs.map(r => r.id)).size}명, 기록 ${sh.recs.length}건을 찾았어요
+       <span class="hint">(PDF·스캔은 줄바꿈 때문에 띄어쓰기·바이트가 조금 다를 수 있어요)</span></div>`
+    : `<div>📄 <b>${h(sh.title)}</b> ·
     <select data-k="${k}" data-f="col">${sh.head.map((c, i) => opt(i, `'${c || i + 1 + '번째'}' 칸`, i === sh.col)).join('')}</select> 을
     <select data-k="${k}" data-f="area">${AREAS.map(a => opt(a, a, a === sh.area)).join('')}</select> 기준으로 점검했어요</div>`).join('');
 
@@ -238,7 +328,7 @@ function renderList() {
     const lim = LIMITS[r.area], b = bytes(r.text), over = lim && b > lim;
     const hasFix = r.iss.some(x => x.fix != null);
     return `<article class="stu">
-      <div class="stu-head"><span class="id">${h(r.id)}</span><span class="tag">${h(r.area)}</span>
+      <div class="stu-head"><span class="id">${h(r.id)}</span><span class="tag">${h(r.area)}${r.sub && r.sub !== r.area ? ' · ' + h(r.sub) : ''}</span>
         ${e ? `<span class="cnt red">고칠 곳 ${e}</span>` : ''}${w ? `<span class="cnt yel">확인 ${w}</span>` : ''}${!r.iss.length ? '<span class="cnt ok">통과</span>' : ''}
         <span class="bytes${over ? ' over' : ''}">${lim ? `<span class="bar"><i style="width:${Math.min(100, b / lim * 100)}%"></i></span>` : ''}${b.toLocaleString()}${lim ? ' / ' + lim.toLocaleString() : ''} 바이트</span></div>
       <p class="text">${marked(r.text, r.iss)}</p>

@@ -1,6 +1,6 @@
 // 실행: node test.js  (규칙을 고친 뒤 깨진 게 없는지 확인)
 const assert = require('assert');
-const { check, applyFixes, bytes, LIMITS, findHeader, pickTextCol, guessArea, similarity, findDuplicates } = require('./rules.js');
+const { splitRecords, check, applyFixes, bytes, LIMITS, findHeader, pickTextCol, guessArea, similarity, findDuplicates } = require('./rules.js');
 const msgs = (t, a) => check(t, a).map(i => `${i.lv}:${t.slice(i.s, i.e)}`);
 
 assert.deepStrictEqual(msgs('발표 활동에 적극적으로 참여함. 협력하는 모습을 보임.'), []);
@@ -65,4 +65,49 @@ assert.strictEqual(d.pairs.length, 1);
 assert.deepStrictEqual([d.pairs[0].a.id, d.pairs[0].b.id], ['1-1', '2-5']);
 assert.strictEqual(d.shared.find(e => e.text === S).ids.length, 3);
 assert.deepStrictEqual(d.inner.map(e => e.id), ['1-2']);
+
+// PDF·스캔 글 나누기 (가상 출력본)
+const pdfText = `학교생활기록부
+1학년 3반 5번 가상학생
+1. 인적·학적사항
+주민등록번호 000000-0000000 주소 어딘가
+2. 출결상황
+1 190 0 0 0 개근
+5. 창의적 체험활동상황
+학년 영역 시간 특기사항
+1 자율·자치활동 34 학급 회의에서 의견을 조율하며
+규칙을 정하는 데 기여함.
+동아리활동 34 (체육부) 배드민턴 기술을 꾸준히 연습함.
+진로활동 17 진로 탐색 활동에서 체육 교사의 역할을 조사함.
+진로 검사 결과를 바탕으로 계획을 세움.
+6. 교과학습발달상황
+과목 원점수 성취도
+국어 92/75.3 A
+국어: 시를 낭송하며 운율을 살려 표현하는 능력이 뛰어남.
+체육: 배드민턴 경기에서 전략을 세워 협력하는 모습을 보임.
+- 2 -
+1학년 3반 5번 가상학생
+9. 행동특성 및 종합의견
+규칙을 잘 지키며 친구를 배려하는 태도가 돋보임.
+1학년 3반 6번 가상학생2
+1. 인적·학적사항
+9. 행동특성 및 종합의견
+학급 일에 책임감을 가지고 성실히 참여함.`;
+const pr = splitRecords(pdfText);
+assert.deepStrictEqual(pr.map(r => `${r.id}|${r.area}|${r.sub || ''}`), [
+  '3-5|자율|자율', '3-5|동아리|동아리', '3-5|진로|진로', '3-5|세특|국어', '3-5|세특|체육', '3-5|행발|', '3-6|행발|']);
+assert.strictEqual(pr[0].text, '학급 회의에서 의견을 조율하며 규칙을 정하는 데 기여함.');
+assert.strictEqual(pr[2].text, '진로 탐색 활동에서 체육 교사의 역할을 조사함. 진로 검사 결과를 바탕으로 계획을 세움.');
+assert.ok(!JSON.stringify(pr).includes('주민') && !JSON.stringify(pr).includes('가상학생')); // 개인정보·이름 안 나옴
+// 반·번호 줄이 없는 출력본
+assert.deepStrictEqual(splitRecords('1. 인적·학적사항\n9. 행동특성 및 종합의견\n친구를 배려하는 태도가 돋보임.\n1. 인적·학적사항\n9. 행동특성 및 종합의견\n학급 일에 성실히 참여함.').map(r => r.id), ['학생1', '학생2']);
+
+// 보이지 않는 빈칸 문자, 주민번호 줄
+assert.strictEqual(splitRecords('1학년\u00013반\u00015번\n9.\u0001행동특성\u0001및\u0001종합의견\n학급\u0001일에\u0001성실히\u0001참여함.')[0].text, '학급 일에 성실히 참여함.');
+assert.ok(!JSON.stringify(splitRecords('1학년 3반 5번\n9. 행동특성 및 종합의견\n주민등록번호 000000-0000000 성실한 태도로 참여함.')).includes('000000'));
+
+// 스캔 글자 인식 결과 (표 테두리, 칸이 빠진 줄)
+const sc = splitRecords('1학년 3반 5번\n5. 창의적 체험활동상황\n 자율-자치활동|34 ㅣ학급 회의에서 의견을 조율함.\n 진로 탐색 활동에서 체육 교사의 역할을 조사함.');
+assert.strictEqual(sc[0].area, '자율');
+assert.strictEqual(sc[0].text, '학급 회의에서 의견을 조율함. 진로 탐색 활동에서 체육 교사의 역할을 조사함.');
 console.log('모든 점검 통과');
