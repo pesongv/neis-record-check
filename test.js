@@ -1,6 +1,6 @@
 // 실행: node test.js  (규칙을 고친 뒤 깨진 게 없는지 확인)
 const assert = require('assert');
-const { splitRecords, check, applyFixes, bytes, LIMITS, findHeader, pickTextCol, guessArea, similarity, findDuplicates } = require('./rules.js');
+const { studentId, idCols, splitRecords, check, applyFixes, bytes, LIMITS, findHeader, pickTextCol, guessArea, similarity, findDuplicates } = require('./rules.js');
 const msgs = (t, a) => check(t, a).map(i => `${i.lv}:${t.slice(i.s, i.e)}`);
 
 assert.deepStrictEqual(msgs('발표 활동에 적극적으로 참여함. 협력하는 모습을 보임.'), []);
@@ -110,4 +110,18 @@ assert.ok(!JSON.stringify(splitRecords('1학년 3반 5번\n9. 행동특성 및 �
 const sc = splitRecords('1학년 3반 5번\n5. 창의적 체험활동상황\n 자율-자치활동|34 ㅣ학급 회의에서 의견을 조율함.\n 진로 탐색 활동에서 체육 교사의 역할을 조사함.');
 assert.strictEqual(sc[0].area, '자율');
 assert.strictEqual(sc[0].text, '학급 회의에서 의견을 조율함. 진로 탐색 활동에서 체육 교사의 역할을 조사함.');
+
+// 학생 반·번호 찾기 (나이스 파일마다 칸 모양이 달라서)
+const sid = (head, body) => { const ids = idCols(head, body); return body.map(r => studentId(r, ids)); };
+assert.deepStrictEqual(sid(['반', '번 호', '성명', '내용'], [[3, 5, '가', '글'], [3, 6, '나', '글']]), ['3-5', '3-6']);
+assert.deepStrictEqual(sid(['학번', '성명', '내용'], [['10305', '가', '글'], ['10306', '나', '글']]), ['3-5', '3-6']);
+assert.deepStrictEqual(sid(['구분', '성명', '내용'], [['3반 5번', '가', '글'], ['3반 6번', '나', '글']]), ['3-5', '3-6']);
+assert.deepStrictEqual(sid(['', '', '', '세부능력'], [[1, 3, 5, '글'], [1, 3, 6, '글'], [1, 3, 7, '글']]), ['3-5', '3-6', '3-7']); // 제목 없음
+assert.deepStrictEqual(sid(['반/번호', '내용'], [['1-3-5', '글']]), ['3-5']);
+assert.deepStrictEqual(sid(['성명', '내용'], [['가', '글']]), [null]); // 못 찾으면 null
+
+// 나이스식 띄어 쓴 칸 제목 + 위에 제목 줄
+const nr = [['2026학년도 세부능력 및 특기사항'], ['', ''], ['학년', '반', '번 호', '성 명', '세부능력 및 특기사항'], [1, 3, 5, '가', '글']];
+assert.strictEqual(findHeader(nr), 2);
+assert.deepStrictEqual(idCols(nr[2], nr.slice(3)), { ban: 1, num: 2 });
 console.log('모든 점검 통과');

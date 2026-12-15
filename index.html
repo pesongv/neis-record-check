@@ -185,7 +185,7 @@ const DEMO = [
 function addSheet(title, rows, hint = '') {
   if (!rows.length) return;
   const hd = findHeader(rows), head = rows[hd].map(String);
-  sheets.push({ title, rows, hd, head, col: pickTextCol(rows, hd), area: guessArea(`${hint} ${title} ${head.join(' ')}`), ids: idCols(head) });
+  sheets.push({ title, rows, hd, head, col: pickTextCol(rows, hd), area: guessArea(`${hint} ${title} ${head.join(' ')}`), ids: idCols(head, rows.slice(hd + 1)) });
 }
 async function load(files) {
   for (const f of files) {
@@ -284,9 +284,8 @@ function show() {
 // 시트 → 학생별 기록 (학생은 반-번호로만, 이름 칸은 쓰지 않음)
 function recsOf(sh) {
   if (sh.recs) return sh.recs;
-  const { ban, num } = sh.ids;
   return sh.rows.slice(sh.hd + 1).map((r, n) => ({
-    id: num >= 0 ? (ban >= 0 ? `${r[ban]}-${r[num]}` : `${r[num]}번`) : `${sh.hd + n + 2}행`,
+    id: studentId(r, sh.ids) || `엑셀 ${sh.hd + n + 2}번째 줄`,
     area: sh.area, text: String(r[sh.col] ?? ''),
   })).filter(r => r.text.trim());
 }
@@ -306,7 +305,10 @@ function render() {
        <span class="hint">(PDF·스캔은 줄바꿈 때문에 띄어쓰기·바이트가 조금 다를 수 있어요)</span></div>`
     : `<div>📄 <b>${h(sh.title)}</b> ·
     <select data-k="${k}" data-f="col">${sh.head.map((c, i) => opt(i, `'${c || i + 1 + '번째'}' 칸`, i === sh.col)).join('')}</select> 을
-    <select data-k="${k}" data-f="area">${AREAS.map(a => opt(a, a, a === sh.area)).join('')}</select> 기준으로 점검했어요</div>`).join('');
+    <select data-k="${k}" data-f="area">${AREAS.map(a => opt(a, a, a === sh.area)).join('')}</select> 기준으로 점검했어요<br>
+    👤 학생 구분: 번호 칸 <select data-k="${k}" data-f="num">${opt(-1, '(없음)', sh.ids.num < 0)}${sh.head.map((c, i) => opt(i, `'${c || i + 1 + '번째'}' 칸`, i === sh.ids.num)).join('')}</select>
+    반 칸 <select data-k="${k}" data-f="ban">${opt(-1, '(없음)', sh.ids.ban < 0)}${sh.head.map((c, i) => opt(i, `'${c || i + 1 + '번째'}' 칸`, i === sh.ids.ban)).join('')}</select>
+    ${sh.ids.num < 0 ? '<span class="cnt red">학생 번호 칸을 골라 주세요</span>' : ''}</div>`).join('');
 
   const tile = (v, cls, n, l) => `<button class="tile ${cls}${view === v ? ' sel' : ''}" data-v="${v}"><div class="n">${n}</div><div class="l">${l}</div></button>`;
   $('#tiles').innerHTML = tile('error', 'red', err, '🔴 꼭 고칠 곳') + tile('warn', 'yel', warn, '🟡 확인해 볼 곳')
@@ -394,7 +396,8 @@ $('#limits').addEventListener('change', e => {
 $('#minSim').addEventListener('change', render);
 $('#files').addEventListener('change', e => {
   const { k, f } = e.target.dataset;
-  sheets[k][f] = f === 'col' ? +e.target.value : e.target.value;
+  if (f === 'num' || f === 'ban') sheets[k].ids[f] = +e.target.value;
+  else sheets[k][f] = f === 'col' ? +e.target.value : e.target.value;
   render();
 });
 $('#tiles').addEventListener('click', e => {

@@ -170,12 +170,13 @@ function applyFixes(text, issues) {
 const bytes = s => [...String(s ?? '')].reduce((n, c) => n + (c === '\n' ? 2 : c.charCodeAt(0) < 128 ? 1 : 3), 0);
 
 // ---------- 엑셀 열 자동 찾기 ----------
-const HEAD_RE = /번호|성명|이름|특기|세부|내용|의견|과목|영역/;
+// 칸 제목처럼 생긴 말 (나이스는 '번 호', '성 명'처럼 띄어 쓰기도 해서 빈칸을 빼고 봄)
+const HEAD_RE = /^(학년|학급|반|번호|번|성명|이름|학번)$|특기|세부|내용|의견|과목|영역/;
 function findHeader(rows) {
   // 제목 행이 아니라 머리글처럼 생긴 칸이 가장 많은 행
   let best = 0, max = 0;
   rows.slice(0, 10).forEach((r, i) => {
-    const n = r.filter(c => HEAD_RE.test(String(c))).length;
+    const n = r.filter(c => HEAD_RE.test(String(c).replace(/\s/g, ''))).length;
     if (n > max) { max = n; best = i; }
   });
   return best;
@@ -189,10 +190,37 @@ function pickTextCol(rows, h) {
   }
   return best;
 }
-// 학생은 '반-번호'로만 표시 (이름 열은 화면에 띄우지 않음)
-function idCols(head) {
-  const f = re => head.findIndex(c => re.test(String(c).trim()));
-  return { ban: f(/^반$/), num: f(/^(번호|번)$/) };
+// 학생은 '반-번호'로만 표시 (이름 칸은 화면에 띄우지 않음)
+// 칸 제목으로 먼저 찾고(띄어쓰기 무시), 제목이 없으면 숫자 모양으로 추측
+function idCols(head, body = []) {
+  const H = head.map(c => String(c ?? '').replace(/[\s·.\/()-]/g, ''));
+  const f = re => H.findIndex(c => re.test(c));
+  let num = f(/^(출석)?번호?$|^학번$|^(학년)?반번호$/), ban = f(/^(학급|학?반)$/);
+  if (num >= 0) return { ban, num };
+  const cols = head.map((_, c) => body.map(r => String(r[c] ?? '').trim()).filter(Boolean));
+  const share = (vs, re) => vs.length > 0 && vs.filter(v => re.test(v)).length / vs.length >= 0.8;
+  num = cols.findIndex(vs => share(vs, /^\d{4,5}$/) || share(vs, /\d+\s*반\D*\d+/)); // 학번, '3반 5번'
+  if (num >= 0) return { ban: -1, num };
+  const small = c => share(cols[c], /^\d{1,2}$/) && cols[c].every(v => !/^\d+$/.test(v) || (+v >= 1 && +v <= 60));
+  const distinct = c => new Set(cols[c]).size;
+  num = cols.map((_, c) => c).filter(small).sort((a, b) => distinct(b) - distinct(a))[0] ?? -1;
+  if (num >= 0 && distinct(num) < 3) num = -1;
+  if (num > 0 && ban < 0 && small(num - 1) && distinct(num - 1) <= 20) ban = num - 1; // 번호 바로 왼쪽이 반
+  return { ban, num };
+}
+
+// 한 줄 → '3-5' 같은 학생 표시 (못 찾으면 null)
+function studentId(r, { ban, num }) {
+  if (num < 0) return null;
+  const v = String(r[num] ?? '').trim();
+  let m;
+  if (!v) return null;
+  if ((m = v.match(/(\d+)\s*반\D*(\d+)/))) return `${+m[1]}-${+m[2]}`;                       // 3반 5번
+  if ((m = v.match(/^\d+\s*[-./]\s*(\d+)\s*[-./]\s*(\d+)$/))) return `${+m[1]}-${+m[2]}`; // 1-3-5
+  if (/^\d{5}$/.test(v)) return `${+v.slice(1, 3)}-${+v.slice(3)}`;                        // 학번 10305
+  if (/^\d{4}$/.test(v)) return `${+v[1]}-${+v.slice(2)}`;                                  // 학번 1305
+  const b = ban >= 0 ? String(r[ban] ?? '').replace(/\D/g, '') : '';
+  return b ? `${+b}-${+v || v}` : `${+v || v}번`;
 }
 
 // ---------- 중복 검사 ----------
@@ -310,4 +338,4 @@ function splitRecords(fullText) {
   return recs;
 }
 
-if (typeof module !== 'undefined') module.exports = { splitRecords, check, applyFixes, bytes, LIMITS, guessArea, findHeader, pickTextCol, idCols, AREAS, similarity, findDuplicates };
+if (typeof module !== 'undefined') module.exports = { studentId, splitRecords, check, applyFixes, bytes, LIMITS, guessArea, findHeader, pickTextCol, idCols, AREAS, similarity, findDuplicates };
