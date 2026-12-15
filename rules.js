@@ -24,7 +24,7 @@ const ORGS = ['국제축구연맹', '유네스코', '한국민속촌', '커리�
 
 // 대회·수상·어학 등: '수상경력' 영역 밖에서 나오면 🔴
 const CONTEST = ['대회', '수상', '입상', '금상', '은상', '최우수상', '우수상', '장려상', '경시',
-  '자격증', '토익', '토플', '텝스', 'TOEIC', 'TOEFL', '어학', '특허', '장학', '소논문', '방과후', 'K-MOOC'];
+  '자격증', '토익', '토플', '텝스', 'TOEIC', 'TOEFL', '어학', '특허', '장학', '소논문', 'K-MOOC'];
 
 // 영어 예외 (일반화된 명사, 단위)
 const EN_OK = ['CEO', 'PD', 'UCC', 'SNS', 'PAPS', 'PPT', 'kg', 'g', 'cm', 'm', 'km', 'L', 'mL'];
@@ -67,6 +67,7 @@ const RULES = [
   [/몇(번|명|개|가지)/g, m => '몇 ' + m[1], "띄어 쓰기 (몇 번)", 'warn'],
   [/되어지|잊혀지|쓰여지|읽혀지|불려지|놓여지|짜여지|믿겨지/g, null, "이중 피동 표현 (되어짐 → 됨)", 'warn'],
   [/것 같음|것 같다|듯함/g, null, "추측 표현 → 관찰한 사실로 쓰기", 'warn'],
+  [/방과후/g, null, "방과후학교 활동 내용은 세특·창체에 쓰지 않아요 (기재요령). 해당 없으면 무시", 'warn'],
 ];
 
 // 영역 추정: 파일 이름, 시트 이름, 머리글에서
@@ -369,7 +370,10 @@ function sheetRecords(rows, hd, col, ids, area) {
     if (!text && !id) return;
     recs.push({ id: id || `엑셀 ${hd + n + 2}번째 줄`, name, area, text });
   });
-  return recs.filter(r => r.text);
+  // 번호 순서대로 (반 → 번호). 번호를 못 찾은 줄은 뒤로.
+  const key = id => { const m = String(id).match(/^(\d+)-(\d+)$/) || String(id).match(/^()(\d+)번$/); return m ? [+m[1] || 0, +m[2]] : [1e9, 0]; };
+  return recs.filter(r => r.text).map((r, i) => [key(r.id), i, r])
+    .sort((a, b) => a[0][0] - b[0][0] || a[0][1] - b[0][1] || a[1] - b[1]).map(x => x[2]);
 }
 
 if (typeof module !== 'undefined') module.exports = { isHeaderish, sheetRecords, studentId, splitRecords, check, applyFixes, bytes, LIMITS, guessArea, findHeader, pickTextCol, idCols, AREAS, similarity, findDuplicates };

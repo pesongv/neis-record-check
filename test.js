@@ -145,4 +145,9 @@ const hdr = [['번호', '성명', '내용'], [1, '가', '특기사항'], [2, '�
 assert.deepStrictEqual(sheetRecords(hdr, 0, 2, idCols(hdr[0], hdr.slice(1)), '행발').map(r => r.id), ['3번']);
 // 짧은 글끼리는 중복 비교 안 함
 assert.strictEqual(findDuplicates([{ id: 'a', area: '세특', text: '특기사항 없음' }, { id: 'b', area: '세특', text: '특기사항 없음' }]).pairs.length, 0);
+
+// 번호 순서, 방과후는 확인(🟡)
+const od = [['반', '번호', '내용'], [3, 10, '열 번째 학생 글.'], [3, 2, '두 번째 학생 글.'], [2, 7, '다른 반 학생 글.']];
+assert.deepStrictEqual(sheetRecords(od, 0, 2, idCols(od[0], od.slice(1)), '세특').map(r => r.id), ['2-7', '3-2', '3-10']);
+assert.ok(check('(방과후) 배드민턴 활동에 참여함.', '세특').every(i => i.lv === 'warn'));
 console.log('모든 점검 통과');
