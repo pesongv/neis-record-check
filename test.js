@@ -1,6 +1,6 @@
 // 실행: node test.js  (규칙을 고친 뒤 깨진 게 없는지 확인)
 const assert = require('assert');
-const { studentId, idCols, splitRecords, check, applyFixes, bytes, LIMITS, findHeader, pickTextCol, guessArea, similarity, findDuplicates } = require('./rules.js');
+const { sheetRecords, studentId, idCols, splitRecords, check, applyFixes, bytes, LIMITS, findHeader, pickTextCol, guessArea, similarity, findDuplicates } = require('./rules.js');
 const msgs = (t, a) => check(t, a).map(i => `${i.lv}:${t.slice(i.s, i.e)}`);
 
 assert.deepStrictEqual(msgs('발표 활동에 적극적으로 참여함. 협력하는 모습을 보임.'), []);
@@ -125,4 +125,16 @@ assert.deepStrictEqual(sid(['성명', '내용'], [['가', '글']]), [null]); // 
 const nr = [['2026학년도 세부능력 및 특기사항'], ['', ''], ['학년', '반', '번 호', '성 명', '세부능력 및 특기사항'], [1, 3, 5, '가', '글']];
 assert.strictEqual(findHeader(nr), 2);
 assert.deepStrictEqual(idCols(nr[2], nr.slice(3)), { ban: 1, num: 2, name: 3 });
+
+// 다음 쪽으로 넘어간 글 이어 붙이기, 쪽마다 반복되는 제목 줄 건너뛰기
+const pg = [['반', '번 호', '성 명', '세부능력 및 특기사항'],
+  [3, 5, '가', '배드민턴 단원에서 기본 기술을 꾸준히 연습하며 협'],
+  ['', '', '', '력하는 모습을 보임. 경기 규칙을 잘 지킴.'],
+  ['반', '번 호', '성 명', '세부능력 및 특기사항'],
+  [3, 6, '나', '농구 수업에서 패스를 연습함.'],
+  ['', '', '', '수비 전략을 친구들과 토의함.']];
+const sr = sheetRecords(pg, 0, 3, idCols(pg[0], pg.slice(1)), '세특');
+assert.deepStrictEqual(sr.map(r => r.id + '|' + r.text), [
+  '3-5|배드민턴 단원에서 기본 기술을 꾸준히 연습하며 협력하는 모습을 보임. 경기 규칙을 잘 지킴.',
+  '3-6|농구 수업에서 패스를 연습함. 수비 전략을 친구들과 토의함.']);
 console.log('모든 점검 통과');

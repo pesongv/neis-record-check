@@ -343,4 +343,25 @@ function splitRecords(fullText) {
   return recs;
 }
 
-if (typeof module !== 'undefined') module.exports = { studentId, splitRecords, check, applyFixes, bytes, LIMITS, guessArea, findHeader, pickTextCol, idCols, AREAS, similarity, findDuplicates };
+// 엑셀 → 학생별 기록
+// 나이스 엑셀은 한 학생 글이 다음 쪽으로 넘어가면 번호·이름 칸이 빈 줄로 이어져서, 그런 줄은 위 학생 글에 붙임.
+// 쪽마다 반복되는 칸 제목 줄은 건너뜀.
+function sheetRecords(rows, hd, col, ids, area) {
+  const recs = [], norm = v => String(v ?? '').replace(/\s/g, '');
+  const headKey = rows[hd].map(norm).join('|');
+  rows.slice(hd + 1).forEach((r, n) => {
+    const text = String(r[col] ?? '').trim();
+    if (r.map(norm).join('|') === headKey || norm(r[col]) === norm(rows[hd][col])) return; // 반복 제목 줄
+    const id = studentId(r, ids), name = ids.name >= 0 ? String(r[ids.name] ?? '').trim() : '';
+    const prev = recs[recs.length - 1];
+    if (prev && ((!id && !name) || (!id && name === prev.name) || (id && id === prev.id && name === prev.name))) { // 이어지는 줄
+      if (text) prev.text += (/[.!?]$/.test(prev.text) ? ' ' : '') + text;
+      return;
+    }
+    if (!text && !id) return;
+    recs.push({ id: id || `엑셀 ${hd + n + 2}번째 줄`, name, area, text });
+  });
+  return recs.filter(r => r.text);
+}
+
+if (typeof module !== 'undefined') module.exports = { sheetRecords, studentId, splitRecords, check, applyFixes, bytes, LIMITS, guessArea, findHeader, pickTextCol, idCols, AREAS, similarity, findDuplicates };

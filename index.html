@@ -295,11 +295,7 @@ function show() {
 // 시트 → 학생별 기록 (학생은 반-번호로만, 이름 칸은 쓰지 않음)
 function recsOf(sh) {
   if (sh.recs) return sh.recs;
-  return sh.rows.slice(sh.hd + 1).map((r, n) => ({
-    id: studentId(r, sh.ids) || `엑셀 ${sh.hd + n + 2}번째 줄`,
-    name: sh.ids.name >= 0 ? String(r[sh.ids.name] ?? '').trim() : '',
-    area: sh.area, text: String(r[sh.col] ?? ''),
-  })).filter(r => r.text.trim());
+  return sheetRecords(sh.rows, sh.hd, sh.col, sh.ids, sh.area);
 }
 
 // ---------- 그리기 ----------
