@@ -43,7 +43,11 @@ const MISSPELL = {
 };
 
 // 영역 추정: 파일 이름, 시트 이름, 머리글에서
-const AREAS = ['공통', '창체', '세특', '행발', '자유학기', '봉사', '독서', '수상'];
+const AREAS = ['공통', '자율', '동아리', '진로', '창체', '세특', '행발', '자유학기', '봉사', '독서', '수상'];
+
+// 영역별 바이트 한도 (0 = 검사 안 함). 화면에서 바꿀 수 있고, 바꾼 값은 브라우저에 저장됨.
+// 진로 1,500·행발 900은 2026학년도 축소 기준. 나머지는 2026 기재요령에서 꼭 확인하세요.
+const LIMITS = { 자율: 1500, 동아리: 1500, 진로: 1500, 창체: 1500, 세특: 1500, 행발: 900, 자유학기: 1500 };
 function guessArea(s) {
   if (/세부능력|세특|과목/.test(s)) return '세특';
   if (/행동|행발|종합의견/.test(s)) return '행발';
@@ -51,7 +55,10 @@ function guessArea(s) {
   if (/봉사/.test(s)) return '봉사';
   if (/독서/.test(s)) return '독서';
   if (/수상/.test(s)) return '수상';
-  if (/자율|동아리|진로|창의|창체/.test(s)) return '창체';
+  if (/진로/.test(s)) return '진로';
+  if (/동아리/.test(s)) return '동아리';
+  if (/자율|자치/.test(s)) return '자율';
+  if (/창의|창체/.test(s)) return '창체';
   return '공통';
 }
 
@@ -70,7 +77,7 @@ const substKey = Object.fromEntries(Object.entries(SUBST).map(([k, v]) => [k.toL
 // 받침 번호: 8 = ㄹ, 16 = ㅁ
 const jong = ch => { const c = ch.charCodeAt(0) - 0xAC00; return c >= 0 && c < 11172 ? c % 28 : -1; };
 
-function check(text, area = '공통') {
+function check(text, area = '공통', limit = LIMITS[area] || 0) {
   const out = [];
   const add = (s, e, lv, msg) => out.push({ s, e, lv, msg });
   const each = (re, f) => { re.lastIndex = 0; for (const m of text.matchAll(re)) f(m, m.index, m.index + m[0].length); };
@@ -111,6 +118,13 @@ function check(text, area = '공통') {
     });
     const t = text.trimEnd();
     if (!t.endsWith('.')) add(t.length - 1, t.length, 'warn', '마침표로 끝나지 않음');
+  }
+  // 바이트 한도: 넘치기 시작하는 글자부터 끝까지 표시
+  const total = bytes(text);
+  if (limit && total > limit) {
+    let n = 0, i = 0;
+    for (const ch of text) { n += bytes(ch); if (n > limit) break; i += ch.length; }
+    add(i, text.length, 'error', `바이트 초과: ${total.toLocaleString()}/${limit.toLocaleString()} (${(total - limit).toLocaleString()}바이트 줄이기, 표시된 부분부터 넘침)`);
   }
   return out.sort((a, b) => a.s - b.s);
 }
@@ -200,4 +214,4 @@ function findDuplicates(recs, minSim = 0.6) {
   return { pairs, shared, inner };
 }
 
-if (typeof module !== 'undefined') module.exports = { check, bytes, guessArea, findHeader, pickTextCol, idCols, AREAS, similarity, findDuplicates };
+if (typeof module !== 'undefined') module.exports = { check, bytes, LIMITS, guessArea, findHeader, pickTextCol, idCols, AREAS, similarity, findDuplicates };

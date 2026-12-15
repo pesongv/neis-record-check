@@ -1,6 +1,6 @@
 // 실행: node test.js  (규칙을 고친 뒤 깨진 게 없는지 확인)
 const assert = require('assert');
-const { check, bytes, findHeader, pickTextCol, guessArea, similarity, findDuplicates } = require('./rules.js');
+const { check, bytes, LIMITS, findHeader, pickTextCol, guessArea, similarity, findDuplicates } = require('./rules.js');
 const msgs = (t, a) => check(t, a).map(i => `${i.lv}:${t.slice(i.s, i.e)}`);
 
 assert.deepStrictEqual(msgs('발표 활동에 적극적으로 참여함. 협력하는 모습을 보임.'), []);
@@ -19,6 +19,15 @@ assert.ok(!msgs('PPT로 발표함.').length);
 assert.ok(msgs('漢字를 씀.').includes('error:漢'));
 assert.ok(msgs('중요성을 알게 됨.').includes('warn:알게 됨'));
 assert.strictEqual(bytes('가a\n'), 6);
+// 바이트 한도: 행발 900 = 한글 300자
+const long = '가'.repeat(298) + '함.';
+assert.ok(!check(long, '행발').some(i => i.msg.startsWith('바이트')));       // 299자+마침표 = 898바이트 → 통과
+assert.ok(check(long + '가', '행발').some(i => i.msg.startsWith('바이트')));
+const over = check('가'.repeat(310) + '함.', '행발').find(i => i.msg.startsWith('바이트'));
+assert.strictEqual(over.s, 300);                                              // 301번째 글자부터 표시
+assert.ok(!check('가'.repeat(400) + '함.', '봉사').some(i => i.msg.startsWith('바이트'))); // 한도 없는 영역
+assert.ok(check('가'.repeat(10) + '함.', '세특', 20).some(i => i.msg.startsWith('바이트')));  // 직접 준 한도
+assert.strictEqual(guessArea('진로활동 특기사항'), '진로');
 
 const rows = [['2026 세특'], ['반', '번호', '성명', '세부능력 및 특기사항'], [1, 1, '가', '아주 긴 문장으로 활동함.'], [1, 2, '나', '긴 문장으로 활동함.']];
 assert.strictEqual(findHeader(rows), 1);
