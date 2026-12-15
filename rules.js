@@ -33,14 +33,41 @@ const EN_OK = ['CEO', 'PD', 'UCC', 'SNS', 'PAPS', 'PPT', 'kg', 'g', 'cm', 'm', '
 const STUDENT_VIEW = ['라고 느낌', '느꼈음', '생각함', '다짐함', '배움', '알게 됨', '이해함', '깨달음'];
 const TEACHER_VIEW = '~발표함, ~기록함, ~하는 모습을 보임, ~대안을 제시함, ~한 모습이 돋보임';
 
-// 자주 틀리는 맞춤법 (🔴). 쓰면서 계속 추가하세요.
+// 자주 틀리는 맞춤법 (🔴). 쓰면서 계속 추가하세요.  '틀린 말': '바른 말'
 const MISSPELL = {
-  '몇일': '며칠', '역활': '역할', '금새': '금세', '어떻해': '어떻게', '할려고': '하려고',
-  '됬': '됐', '웬지': '왠지', '왠만': '웬만', '희안': '희한', '오랫만': '오랜만',
-  '일일히': '일일이', '깨끗히': '깨끗이', '곰곰히': '곰곰이', '틈틈히': '틈틈이',
-  '꼼꼼이': '꼼꼼히', '솔직이': '솔직히', '바램': '바람', '내노라': '내로라', '문안하': '무난하',
+  '몇일': '며칠', '역활': '역할', '금새': '금세', '어떻해': '어떻게', '할려고': '하려고', '할려는': '하려는',
+  '됬': '됐', '웬지': '왠지', '왠만': '웬만', '왠일': '웬일', '희안': '희한', '오랫만': '오랜만', '오랜동안': '오랫동안',
+  '일일히': '일일이', '깨끗히': '깨끗이', '곰곰히': '곰곰이', '틈틈히': '틈틈이', '꼼꼼이': '꼼꼼히', '솔직이': '솔직히',
+  '바램': '바람', '설레임': '설렘', '내노라': '내로라', '문안하': '무난하', '되뇌이': '되뇌', '삼가하': '삼가',
   '함으로서': '함으로써', '하므로써': '함으로써', '않하': '안 하', '설겆이': '설거지',
+  '최대값': '최댓값', '최소값': '최솟값', '기대값': '기댓값', '대표값': '대푯값', '등교길': '등굣길', '하교길': '하굣길',
+  '장미빛': '장밋빛', '갯수': '개수', '촛점': '초점', '댓가': '대가', '안밖': '안팎', '희노애락': '희로애락',
+  '알맞는': '알맞은', '걸맞는': '걸맞은', '익숙치': '익숙지', '넉넉치': '넉넉지', '생각컨대': '생각건대', '서슴치': '서슴지',
+  '어줍잖': '어쭙잖', '눈쌀': '눈살', '덩쿨': '덩굴', '폐쇠': '폐쇄', '그리고 나서': '그러고 나서',
+  '던지 말던지': '든지 말든지', '되서': '돼서', '되야': '돼야',
 };
+
+// 문맥으로 보는 맞춤법·띄어쓰기 규칙: [찾을 패턴, 고칠 말(함수), 설명, 수준]
+// 고칠 말이 null이면 자동 수정 없이 알려만 줌
+const RULES = [
+  [/돼(고|는|면|기|었|어|도록|며)/g, m => '되' + m[1], "'되어'로 바꿔 말이 안 되면 '되'", 'error'],
+  [/않(?=\s+[가-힣])/g, () => '안', "'아니'의 뜻이면 '안' (예: 안 함)", 'error'],
+  [/들어(나|난|남|낸|냄|내)/g, m => '드러' + m[1], "'보이게 되다'는 '드러나다'", 'error'],
+  [/구지(?!가)/g, () => '굳이', "'굳이'가 바른 말", 'error'],
+  [/가르키/g, null, "가르치다(가르침) 또는 가리키다(손가락으로 가리킴)", 'error'],
+  [/([가-힣])(율|률)/g, m => m[1] + (jong(m[1]) === 0 || jong(m[1]) === 4 ? '율' : '률'),
+    "받침 없거나 ㄴ 받침 뒤는 '율', 그 밖은 '률' (참여율, 출석률)", 'error', m => jong(m[1]) >= 0],
+  [/(?<![마못머])지(않|못)/g, m => '지 ' + m[1], "띄어 쓰기 (하지 않음)", 'warn'],
+  [/([가-힣])게(됨|되었|되어|된)/g, m => m[1] + '게 ' + m[2], "띄어 쓰기 (알게 됨)", 'warn'],
+  [/([가-힣])고(있|없)(?=[음었는고으다])/g, m => m[1] + '고 ' + m[2], "띄어 쓰기 (하고 있음)", 'warn'],
+  [/ 수(있|없)/g, m => ' 수 ' + m[1], "띄어 쓰기 (할 수 있음)", 'warn'],
+  [/([가-힣])(수 ?있|수 ?없|때|것)/g, m => m[1] + ' ' + m[2].replace(/^수 ?/, '수 '), "띄어 쓰기 (할 수 있음, 할 때)", 'warn',
+    m => jong(m[1]) === 8 || (m[2] === '것' && /[는은던]/.test(m[1]))],
+  [/뿐만아니라/g, () => '뿐만 아니라', "띄어 쓰기", 'warn'],
+  [/몇(번|명|개|가지)/g, m => '몇 ' + m[1], "띄어 쓰기 (몇 번)", 'warn'],
+  [/되어지|잊혀지|쓰여지|읽혀지|불려지|놓여지|짜여지|믿겨지/g, null, "이중 피동 표현 (되어짐 → 됨)", 'warn'],
+  [/것 같음|것 같다|듯함/g, null, "추측 표현 → 관찰한 사실로 쓰기", 'warn'],
+];
 
 // 영역 추정: 파일 이름, 시트 이름, 머리글에서
 const AREAS = ['공통', '자율', '동아리', '진로', '창체', '세특', '행발', '자유학기', '봉사', '독서', '수상'];
@@ -77,56 +104,66 @@ const substKey = Object.fromEntries(Object.entries(SUBST).map(([k, v]) => [k.toL
 // 받침 번호: 8 = ㄹ, 16 = ㅁ
 const jong = ch => { const c = ch.charCodeAt(0) - 0xAC00; return c >= 0 && c < 11172 ? c % 28 : -1; };
 
+// 결과: [{ s, e, lv: 'error'|'warn', msg, fix? }]  s~e = 글자 위치, fix = 자동으로 바꿀 말
 function check(text, area = '공통', limit = LIMITS[area] || 0) {
   const out = [];
-  const add = (s, e, lv, msg) => out.push({ s, e, lv, msg });
+  const add = (s, e, lv, msg, fix) => out.push({ s, e, lv, msg, ...(fix != null && { fix }) });
   const each = (re, f) => { re.lastIndex = 0; for (const m of text.matchAll(re)) f(m, m.index, m.index + m[0].length); };
   text = String(text ?? '');
   if (!text.trim()) return out;
 
-  each(RE.subst, (m, s, e) => {
-    const k = m[0].toLowerCase();
-    add(s, e, k === 'ai' ? 'warn' : 'error', `상호명·외국어 → '${substKey[k]}'(으)로 바꾸기`);
+  each(RE.subst, (m, s, e) => add(s, e, 'error', '상호명·외국어는 쓸 수 없어요', substKey[m[0].toLowerCase()]));
+  each(/\bAI\b/g, (m, s, e) => add(s, e, 'warn', 'AI는 허용 예외이기도 해요. 학교 기준에 맞춰 확인', '인공지능'));
+  each(RE.org, (m, s, e) => add(s, e, 'error', '기관명·대학명은 쓸 수 없어요'));
+  if (area !== '수상') each(RE.contest, (m, s, e) => add(s, e, 'error', "대회·수상·어학 실적은 '수상경력'에만 써요"));
+  each(RE.miss, (m, s, e) => add(s, e, 'error', '맞춤법', MISSPELL[m[0]]));
+  for (const [re, fix, msg, lv, when] of RULES) each(re, (m, s, e) => {
+    if (when && !when(m)) return;
+    const f = fix && fix(m);
+    if (f === m[0]) return; // 이미 바름
+    add(s, e, lv, msg, f);
   });
-  each(/\bAI\b/g, (m, s, e) => add(s, e, 'warn', "'인공지능'으로 바꾸기 권장 (AI는 예외 목록에도 있어 확인 필요)"));
-  each(RE.org, (m, s, e) => add(s, e, 'error', '기관명·대학명 기재 불가'));
-  if (area !== '수상') each(RE.contest, (m, s, e) => add(s, e, 'error', "대회·수상·어학 등은 '수상경력' 외 기재 불가"));
-  each(RE.miss, (m, s, e) => add(s, e, 'error', `맞춤법 → '${MISSPELL[m[0]]}'`));
-  each(/[一-鿿぀-ヿ]/g, (m, s, e) => add(s, e, 'error', '한자·일본어 입력 불가'));
+  each(/[\u4E00-\u9FFF\u3040-\u30FF]/g, (m, s, e) => add(s, e, 'error', '한자·일본어는 쓸 수 없어요'));
   if (area !== '독서') each(/[A-Za-z][A-Za-z-]*/g, (m, s, e) => {
     const k = m[0].toLowerCase();
-    if (!substKey[k] && k !== 'ai' && !EN_OK.includes(m[0])) add(s, e, 'warn', '영어 → 한글로 쓰기 (외국인 성명 등 예외면 무시)');
+    if (!substKey[k] && k !== 'ai' && !EN_OK.includes(m[0])) add(s, e, 'warn', '영어는 한글로 (외국인 이름 등 예외면 그대로)');
   });
-  each(/~/g, (m, s, e) => add(s, e, 'error', '물결(~) 대신 붙임표: 2026.03.02.-2026.06.07.'));
+  each(/~/g, (m, s, e) => add(s, e, 'error', '물결(~) 대신 붙임표(-): 2026.03.02.-2026.06.07.'));
   each(/[•※★☆◆■□▶►◎○●①-⑳]|(?<![\d.])-(?!\d{4})|(?:^|\s)\d+[).]\s/g,
-    (m, s, e) => add(s, e, 'warn', '특수문자·번호 기호 지양'));
+    (m, s, e) => add(s, e, 'warn', '특수문자·번호 기호는 쓰지 않아요'));
   each(/\d{4}\s*[./년-]\s*\d{1,2}\s*[./월-]\s*\d{1,2}[.일]?/g, (m, s, e) => {
-    if (!/^\d{4}\.\d{2}\.\d{2}\.$/.test(m[0])) add(s, e, 'warn', '날짜 형식: 2026.03.01.');
+    if (!/^\d{4}\.\d{2}\.\d{2}\.$/.test(m[0])) add(s, e, 'warn', '날짜는 2026.03.01. 형식으로');
   });
-  each(RE.view, (m, s, e) => add(s, e, 'warn', `학생 입장 표현 → 교사 관찰 표현으로 (${TEACHER_VIEW})`));
-  // 띄어쓰기: ㄹ받침 뒤 수/때/것, 는/은/던 뒤 것
-  each(/([가-힣])(수 ?있|수 ?없|때|것)/g, (m, s) => {
-    if (jong(m[1]) === 8 || (m[2] === '것' && /[는은던]/.test(m[1])))
-      add(s, s + m[0].length, 'warn', `띄어쓰기 → '${m[1]} ${m[2]}'`);
-  });
-  each(/ {2,}/g, (m, s, e) => add(s, e, 'warn', '빈칸 두 번 이상'));
+  each(RE.view, (m, s, e) => add(s, e, 'warn', `학생 입장 표현이에요. 교사가 관찰한 표현으로 (${TEACHER_VIEW})`));
+  each(/ {2,}/g, (m, s, e) => add(s, e, 'warn', '빈칸이 두 번 이상', ' '));
 
   // 문장 끝: '~함/~임' 같은 명사형 (마지막 글자 받침 ㅁ)
   if (!['수상', '독서', '봉사'].includes(area)) {
     each(/([가-힣])\.(?=\s|$)/g, (m, s) => {
-      if (jong(m[1]) !== 16) add(s, s + 1, 'error', "문장 끝은 '~함/~임'으로");
+      if (jong(m[1]) !== 16) add(s, s + 1, 'error', "문장 끝은 '~함', '~임'으로");
     });
     const t = text.trimEnd();
-    if (!t.endsWith('.')) add(t.length - 1, t.length, 'warn', '마침표로 끝나지 않음');
+    if (!t.endsWith('.')) add(t.length - 1, t.length, 'warn', '마침표로 끝나지 않아요');
   }
   // 바이트 한도: 넘치기 시작하는 글자부터 끝까지 표시
   const total = bytes(text);
   if (limit && total > limit) {
     let n = 0, i = 0;
     for (const ch of text) { n += bytes(ch); if (n > limit) break; i += ch.length; }
-    add(i, text.length, 'error', `바이트 초과: ${total.toLocaleString()}/${limit.toLocaleString()} (${(total - limit).toLocaleString()}바이트 줄이기, 표시된 부분부터 넘침)`);
+    add(i, text.length, 'error', `바이트 초과: ${total.toLocaleString()}/${limit.toLocaleString()}, ${(total - limit).toLocaleString()}바이트 줄여야 해요 (표시된 부분부터 넘침)`);
   }
-  return out.sort((a, b) => a.s - b.s);
+  return out.sort((a, b) => a.s - b.s || b.e - a.e);
+}
+
+// 자동 수정본: fix가 있는 지적만 바꿈 (겹치면 앞의 것만)
+function applyFixes(text, issues) {
+  let res = '', at = 0;
+  for (const i of issues) {
+    if (i.fix == null || i.s < at) continue;
+    res += text.slice(at, i.s) + i.fix;
+    at = i.e;
+  }
+  return res + text.slice(at);
 }
 
 // NEIS 바이트 계산: 한글 3, 영문·숫자 1, 엔터 2
@@ -214,4 +251,4 @@ function findDuplicates(recs, minSim = 0.6) {
   return { pairs, shared, inner };
 }
 
-if (typeof module !== 'undefined') module.exports = { check, bytes, LIMITS, guessArea, findHeader, pickTextCol, idCols, AREAS, similarity, findDuplicates };
+if (typeof module !== 'undefined') module.exports = { check, applyFixes, bytes, LIMITS, guessArea, findHeader, pickTextCol, idCols, AREAS, similarity, findDuplicates };
