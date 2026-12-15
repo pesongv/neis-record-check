@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>나이스 생기부 점검</title>
+<style>
+  body { font-family: -apple-system, "Malgun Gothic", sans-serif; margin: 0; background: #f6f7f9; color: #222; }
+  header { background: #1f3a5f; color: #fff; padding: 16px 24px; }
+  header h1 { margin: 0; font-size: 20px; }
+  .safe { background: #e8f5e9; color: #1b5e20; padding: 10px 24px; font-size: 14px; }
+  main { padding: 20px 24px; max-width: 1200px; margin: auto; }
+  #drop { border: 2px dashed #9aa5b1; border-radius: 10px; padding: 32px; text-align: center; background: #fff; cursor: pointer; }
+  #drop.on { border-color: #1f3a5f; background: #eef3fa; }
+  .bar { margin: 14px 0; display: flex; gap: 16px; align-items: center; flex-wrap: wrap; }
+  .card { background: #fff; border-radius: 10px; padding: 16px; margin: 16px 0; box-shadow: 0 1px 3px #0001; }
+  .card h2 { font-size: 16px; margin: 0 0 10px; }
+  .sum span { margin-right: 14px; font-weight: 600; }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; margin-top: 10px; }
+  th, td { border-top: 1px solid #e3e6ea; padding: 8px; vertical-align: top; text-align: left; }
+  th { background: #f0f2f5; }
+  td.id { white-space: nowrap; width: 60px; }
+  td.len { white-space: nowrap; color: #666; width: 90px; font-size: 12px; }
+  td.txt { line-height: 1.7; }
+  td.iss { width: 34%; font-size: 13px; }
+  mark.error { background: #ffcdd2; border-bottom: 2px solid #d32f2f; }
+  mark.warn { background: #fff3bf; border-bottom: 2px solid #f59f00; }
+  .error-t { color: #c62828; } .warn-t { color: #b26a00; } .ok-t { color: #2e7d32; }
+  ul { margin: 0; padding-left: 18px; }
+  select { font-size: 14px; padding: 2px 4px; }
+</style>
+</head>
+<body>
+<header><h1>나이스 생기부 점검</h1></header>
+<div class="safe">🔒 파일은 이 컴퓨터 밖으로 전송되지 않습니다. 모든 점검은 브라우저 안에서만 이루어집니다.</div>
+<main>
+  <label id="drop">엑셀 파일(.xlsx, .xls, .csv)을 여기에 끌어다 놓거나 눌러서 선택하세요 (여러 개 가능)
+    <input id="file" type="file" accept=".xlsx,.xls,.csv" multiple hidden>
+  </label>
+  <div class="bar">
+    <label><input type="checkbox" id="onlyBad" checked> 지적 사항이 있는 학생만 보기</label>
+    <span>🔴 확실한 오류 · 🟡 확인 필요 · ✅ 통과</span>
+  </div>
+  <div id="out"></div>
+</main>
+<script src="lib/xlsx.full.min.js"></script>
+<script src="rules.js"></script>
+<script>
+const $ = s => document.querySelector(s);
+const h = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const sheets = [];
+
+async function load(files) {
+  for (const f of files) {
+    const wb = XLSX.read(await f.arrayBuffer(), { type: 'array' });
+    for (const name of wb.SheetNames) {
+      const rows = XLSX.utils.sheet_to_json(wb.Sheets[name], { header: 1, defval: '' });
+      if (!rows.length) continue;
+      const hd = findHeader(rows), head = rows[hd].map(String);
+      sheets.push({ title: `${f.name} · ${name}`, rows, hd, head, col: pickTextCol(rows, hd),
+        area: guessArea(`${f.name} ${name} ${head.join(' ')}`), ids: idCols(head) });
+    }
+  }
+  render();
+}
+
+function marked(text, issues) {
+  let html = '', at = 0;
+  for (const i of issues) {
+    if (i.s < at) continue; // 겹치는 표시는 첫 번째만 칠함 (목록에는 모두 나옴)
+    html += h(text.slice(at, i.s)) + `<mark class="${i.lv}" title="${h(i.msg)}">${h(text.slice(i.s, i.e))}</mark>`;
+    at = i.e;
+  }
+  return html + h(text.slice(at));
+}
+
+function render() {
+  const only = $('#onlyBad').checked;
+  $('#out').innerHTML = sheets.map((sh, k) => {
+    let err = 0, warn = 0, ok = 0, trs = '';
+    sh.rows.slice(sh.hd + 1).forEach((r, n) => {
+      const text = String(r[sh.col] ?? '');
+      if (!text.trim()) return;
+      const iss = check(text, sh.area);
+      const e = iss.filter(i => i.lv === 'error').length, w = iss.length - e;
+      err += e; warn += w; if (!iss.length) ok++;
+      if (only && !iss.length) return;
+      const { ban, num } = sh.ids;
+      const id = num >= 0 ? (ban >= 0 ? `${r[ban]}-${r[num]}` : `${r[num]}번`) : `${sh.hd + n + 2}행`;
+      trs += `<tr><td class="id">${h(id)}</td>
+        <td class="len">${text.length}자<br>${bytes(text)}바이트</td>
+        <td class="txt">${marked(text, iss)}</td>
+        <td class="iss">${iss.length ? '<ul>' + iss.map(i =>
+          `<li class="${i.lv}-t">${i.lv === 'error' ? '🔴' : '🟡'} <b>${h(text.slice(i.s, i.e))}</b> ${h(i.msg)}</li>`).join('') + '</ul>'
+          : '<span class="ok-t">✅ 통과</span>'}</td></tr>`;
+    });
+    const opt = (v, t, sel) => `<option value="${v}"${sel ? ' selected' : ''}>${h(t)}</option>`;
+    return `<div class="card"><h2>${h(sh.title)}</h2>
+      <div class="bar">
+        <label>점검할 열 <select data-k="${k}" data-f="col">${sh.head.map((c, i) => opt(i, c || `${i + 1}번째 열`, i === sh.col)).join('')}</select></label>
+        <label>영역 <select data-k="${k}" data-f="area">${AREAS.map(a => opt(a, a, a === sh.area)).join('')}</select></label>
+      </div>
+      <div class="sum"><span class="error-t">🔴 ${err}</span><span class="warn-t">🟡 ${warn}</span><span class="ok-t">✅ ${ok}명 통과</span></div>
+      <table><tr><th>학생</th><th>길이</th><th>내용</th><th>지적 사항</th></tr>${trs || '<tr><td colspan="4">표시할 학생이 없습니다.</td></tr>'}</table></div>`;
+  }).join('');
+}
+
+$('#out').addEventListener('change', e => {
+  const { k, f } = e.target.dataset;
+  if (!f) return;
+  sheets[k][f] = f === 'col' ? +e.target.value : e.target.value;
+  render();
+});
+$('#onlyBad').addEventListener('change', render);
+$('#file').addEventListener('change', e => load(e.target.files));
+const drop = $('#drop');
+drop.addEventListener('dragover', e => { e.preventDefault(); drop.classList.add('on'); });
+drop.addEventListener('dragleave', () => drop.classList.remove('on'));
+drop.addEventListener('drop', e => { e.preventDefault(); drop.classList.remove('on'); load(e.dataTransfer.files); });
+</script>
+</body>
+</html>

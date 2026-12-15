@@ -1,0 +1,147 @@
+// 생기부 점검 규칙. 규칙을 고치거나 추가할 때는 아래 표만 바꾸면 됩니다.
+// 출처: 2026 학교생활기록부 최종 점검 가이드, 입력 및 점검 참고자료(금지어)
+
+// 상호명·외국어 → 대체어 (🔴). '다음', '라인', '줌'은 일반 단어와 겹쳐서 제외.
+const SUBST = {
+  '구글 클래스룸': '학습 플랫폼', '네이버 밴드': '학습 플랫폼',
+  '구글 미트': '화상 회의', 'zoom': '화상 회의', '구글 티비': '동영상 플랫폼',
+  '구글': '포털사이트', '네이버': '포털사이트',
+  '카카오톡': '메신저', '카톡': '메신저',
+  '미리캔버스': '디자인 제작 플랫폼', '캔바': '디자인 제작 플랫폼',
+  '패들렛': '온라인 협업 플랫폼', '띵커벨': '온라인 협업 플랫폼',
+  '인스타그램': '소셜네트워크서비스', '트위터': '소셜네트워크서비스', '페이스북': '소셜네트워크서비스',
+  '유튜버': '개인 미디어 제작자', '유튜브': '동영상 플랫폼', '넷플릭스': '동영상 플랫폼',
+  '홀랜드 검사': '직업 선호도 조사', '홀랜드': '직업 선호도 조사',
+  '크롬북': '휴대용 컴퓨터', 'MBTI': '성격유형 검사',
+  'KTX': '초고속 열차', 'SRT': '초고속 열차',
+  'WTO': '국제기구', 'UN': '국제기구', 'EU': '국제기구',
+  'LED': '발광다이오드', '3D': '삼차원', 'CSS': '스타일 시트 언어',
+  'EBS': '교육 방송', '에버랜드': '놀이공원', '레고': '블록 교구',
+};
+
+// 기재 불가 기관명 (🔴)
+const ORGS = ['국제축구연맹', '유네스코', '한국민속촌', '커리어넷'];
+
+// 대회·수상·어학 등: '수상경력' 영역 밖에서 나오면 🔴
+const CONTEST = ['대회', '수상', '입상', '금상', '은상', '최우수상', '우수상', '장려상', '경시',
+  '자격증', '토익', '토플', '텝스', 'TOEIC', 'TOEFL', '어학', '특허', '장학', '소논문', '방과후', 'K-MOOC'];
+
+// 영어 예외 (일반화된 명사, 단위)
+const EN_OK = ['CEO', 'PD', 'UCC', 'SNS', 'PAPS', 'PPT', 'kg', 'g', 'cm', 'm', 'km', 'L', 'mL'];
+
+// 학생 입장 표현 (🟡)
+const STUDENT_VIEW = ['라고 느낌', '느꼈음', '생각함', '다짐함', '배움', '알게 됨', '이해함', '깨달음'];
+const TEACHER_VIEW = '~발표함, ~기록함, ~하는 모습을 보임, ~대안을 제시함, ~한 모습이 돋보임';
+
+// 자주 틀리는 맞춤법 (🔴). 쓰면서 계속 추가하세요.
+const MISSPELL = {
+  '몇일': '며칠', '역활': '역할', '금새': '금세', '어떻해': '어떻게', '할려고': '하려고',
+  '됬': '됐', '웬지': '왠지', '왠만': '웬만', '희안': '희한', '오랫만': '오랜만',
+  '일일히': '일일이', '깨끗히': '깨끗이', '곰곰히': '곰곰이', '틈틈히': '틈틈이',
+  '꼼꼼이': '꼼꼼히', '솔직이': '솔직히', '바램': '바람', '내노라': '내로라', '문안하': '무난하',
+  '함으로서': '함으로써', '하므로써': '함으로써', '않하': '안 하', '설겆이': '설거지',
+};
+
+// 영역 추정: 파일 이름, 시트 이름, 머리글에서
+const AREAS = ['공통', '창체', '세특', '행발', '자유학기', '봉사', '독서', '수상'];
+function guessArea(s) {
+  if (/세부능력|세특|과목/.test(s)) return '세특';
+  if (/행동|행발|종합의견/.test(s)) return '행발';
+  if (/자유학기/.test(s)) return '자유학기';
+  if (/봉사/.test(s)) return '봉사';
+  if (/독서/.test(s)) return '독서';
+  if (/수상/.test(s)) return '수상';
+  if (/자율|동아리|진로|창의|창체/.test(s)) return '창체';
+  return '공통';
+}
+
+// ---------- 점검 ----------
+const esc = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const words = ks => ks.sort((a, b) => b.length - a.length)
+  .map(k => /^[\x00-\x7f]+$/.test(k) ? `\\b${esc(k)}\\b` : esc(k)).join('|');
+const RE = {
+  subst: new RegExp(words(Object.keys(SUBST)), 'gi'),
+  org: new RegExp(words(ORGS) + '|[가-힣]{2,}대학교', 'g'),
+  contest: new RegExp(words(CONTEST), 'g'),
+  view: new RegExp(words(STUDENT_VIEW), 'g'),
+  miss: new RegExp(words(Object.keys(MISSPELL)), 'g'),
+};
+const substKey = Object.fromEntries(Object.entries(SUBST).map(([k, v]) => [k.toLowerCase(), v]));
+// 받침 번호: 8 = ㄹ, 16 = ㅁ
+const jong = ch => { const c = ch.charCodeAt(0) - 0xAC00; return c >= 0 && c < 11172 ? c % 28 : -1; };
+
+function check(text, area = '공통') {
+  const out = [];
+  const add = (s, e, lv, msg) => out.push({ s, e, lv, msg });
+  const each = (re, f) => { re.lastIndex = 0; for (const m of text.matchAll(re)) f(m, m.index, m.index + m[0].length); };
+  text = String(text ?? '');
+  if (!text.trim()) return out;
+
+  each(RE.subst, (m, s, e) => {
+    const k = m[0].toLowerCase();
+    add(s, e, k === 'ai' ? 'warn' : 'error', `상호명·외국어 → '${substKey[k]}'(으)로 바꾸기`);
+  });
+  each(/\bAI\b/g, (m, s, e) => add(s, e, 'warn', "'인공지능'으로 바꾸기 권장 (AI는 예외 목록에도 있어 확인 필요)"));
+  each(RE.org, (m, s, e) => add(s, e, 'error', '기관명·대학명 기재 불가'));
+  if (area !== '수상') each(RE.contest, (m, s, e) => add(s, e, 'error', "대회·수상·어학 등은 '수상경력' 외 기재 불가"));
+  each(RE.miss, (m, s, e) => add(s, e, 'error', `맞춤법 → '${MISSPELL[m[0]]}'`));
+  each(/[一-鿿぀-ヿ]/g, (m, s, e) => add(s, e, 'error', '한자·일본어 입력 불가'));
+  if (area !== '독서') each(/[A-Za-z][A-Za-z-]*/g, (m, s, e) => {
+    const k = m[0].toLowerCase();
+    if (!substKey[k] && k !== 'ai' && !EN_OK.includes(m[0])) add(s, e, 'warn', '영어 → 한글로 쓰기 (외국인 성명 등 예외면 무시)');
+  });
+  each(/~/g, (m, s, e) => add(s, e, 'error', '물결(~) 대신 붙임표: 2026.03.02.-2026.06.07.'));
+  each(/[•※★☆◆■□▶►◎○●①-⑳]|(?<![\d.])-(?!\d{4})|(?:^|\s)\d+[).]\s/g,
+    (m, s, e) => add(s, e, 'warn', '특수문자·번호 기호 지양'));
+  each(/\d{4}\s*[./년-]\s*\d{1,2}\s*[./월-]\s*\d{1,2}[.일]?/g, (m, s, e) => {
+    if (!/^\d{4}\.\d{2}\.\d{2}\.$/.test(m[0])) add(s, e, 'warn', '날짜 형식: 2026.03.01.');
+  });
+  each(RE.view, (m, s, e) => add(s, e, 'warn', `학생 입장 표현 → 교사 관찰 표현으로 (${TEACHER_VIEW})`));
+  // 띄어쓰기: ㄹ받침 뒤 수/때/것, 는/은/던 뒤 것
+  each(/([가-힣])(수 ?있|수 ?없|때|것)/g, (m, s) => {
+    if (jong(m[1]) === 8 || (m[2] === '것' && /[는은던]/.test(m[1])))
+      add(s, s + m[0].length, 'warn', `띄어쓰기 → '${m[1]} ${m[2]}'`);
+  });
+  each(/ {2,}/g, (m, s, e) => add(s, e, 'warn', '빈칸 두 번 이상'));
+
+  // 문장 끝: '~함/~임' 같은 명사형 (마지막 글자 받침 ㅁ)
+  if (!['수상', '독서', '봉사'].includes(area)) {
+    each(/([가-힣])\.(?=\s|$)/g, (m, s) => {
+      if (jong(m[1]) !== 16) add(s, s + 1, 'error', "문장 끝은 '~함/~임'으로");
+    });
+    const t = text.trimEnd();
+    if (!t.endsWith('.')) add(t.length - 1, t.length, 'warn', '마침표로 끝나지 않음');
+  }
+  return out.sort((a, b) => a.s - b.s);
+}
+
+// NEIS 바이트 계산: 한글 3, 영문·숫자 1, 엔터 2
+const bytes = s => [...String(s ?? '')].reduce((n, c) => n + (c === '\n' ? 2 : c.charCodeAt(0) < 128 ? 1 : 3), 0);
+
+// ---------- 엑셀 열 자동 찾기 ----------
+const HEAD_RE = /번호|성명|이름|특기|세부|내용|의견|과목|영역/;
+function findHeader(rows) {
+  // 제목 행이 아니라 머리글처럼 생긴 칸이 가장 많은 행
+  let best = 0, max = 0;
+  rows.slice(0, 10).forEach((r, i) => {
+    const n = r.filter(c => HEAD_RE.test(String(c))).length;
+    if (n > max) { max = n; best = i; }
+  });
+  return best;
+}
+function pickTextCol(rows, h) {
+  const body = rows.slice(h + 1), n = Math.max(0, ...rows.map(r => r.length));
+  let best = 0, max = -1;
+  for (let c = 0; c < n; c++) {
+    const avg = body.reduce((t, r) => t + String(r[c] ?? '').length, 0) / (body.length || 1);
+    if (avg > max) { max = avg; best = c; }
+  }
+  return best;
+}
+// 학생은 '반-번호'로만 표시 (이름 열은 화면에 띄우지 않음)
+function idCols(head) {
+  const f = re => head.findIndex(c => re.test(String(c).trim()));
+  return { ban: f(/^반$/), num: f(/^(번호|번)$/) };
+}
+
+if (typeof module !== 'undefined') module.exports = { check, bytes, guessArea, findHeader, pickTextCol, idCols, AREAS };
