@@ -144,4 +144,60 @@ function idCols(head) {
   return { ban: f(/^반$/), num: f(/^(번호|번)$/) };
 }
 
-if (typeof module !== 'undefined') module.exports = { check, bytes, guessArea, findHeader, pickTextCol, idCols, AREAS };
+// ---------- 중복 검사 ----------
+// 짧은 문장(띄어쓰기 빼고 15자 미만)은 흔한 표현이라 제외
+const MIN_SENT = 15;
+const norm = s => s.replace(/[\s.,·'"]/g, '');
+const sentences = t => String(t).split(/(?<=[.!?])\s+/).map(s => s.trim()).filter(s => norm(s).length >= MIN_SENT);
+function bigrams(s) {
+  const m = new Map();
+  for (let i = 0; i < s.length - 1; i++) { const k = s.slice(i, i + 2); m.set(k, (m.get(k) || 0) + 1); }
+  return m;
+}
+// 글자 겹침 비율 (0~1): 두 글자씩 묶은 조각이 얼마나 같은지
+function similarity(a, b) {
+  const A = bigrams(norm(a)), B = bigrams(norm(b));
+  let same = 0, na = 0, nb = 0;
+  for (const [k, v] of A) { na += v; same += Math.min(v, B.get(k) || 0); }
+  for (const v of B.values()) nb += v;
+  return na + nb ? 2 * same / (na + nb) : 0;
+}
+
+// recs: [{ id: '1-3', area: '세특', text }]
+function findDuplicates(recs, minSim = 0.6) {
+  // 1. 학생끼리 비슷한 기록 (같은 영역끼리만 비교)
+  // ponytail: 모든 쌍 비교(n²). 학년 전체 수백 건까지는 즉시 끝남, 수천 건이면 미리 거르기 추가
+  const pairs = [];
+  for (let i = 0; i < recs.length; i++) for (let j = i + 1; j < recs.length; j++) {
+    const a = recs[i], b = recs[j];
+    if (a.id === b.id || a.area !== b.area) continue;
+    const sim = similarity(a.text, b.text);
+    if (sim >= minSim) pairs.push({ a, b, sim });
+  }
+  pairs.sort((x, y) => y.sim - x.sim);
+
+  // 문장별로 어디에 나왔는지 모으기
+  const seen = new Map();
+  recs.forEach((r, ri) => sentences(r.text).forEach(s => {
+    const k = norm(s);
+    if (!seen.has(k)) seen.set(k, { text: s, uses: [] });
+    seen.get(k).uses.push({ id: r.id, area: r.area, ri });
+  }));
+
+  // 2. 여러 학생에게 똑같이 쓴 문장
+  const shared = [...seen.values()]
+    .map(e => ({ text: e.text, ids: [...new Set(e.uses.map(u => u.id))] }))
+    .filter(e => e.ids.length >= 2)
+    .sort((x, y) => y.ids.length - x.ids.length);
+
+  // 3. 한 학생 안에서 여러 번 나온 문장 (영역이 달라도)
+  const inner = [];
+  for (const e of seen.values()) {
+    const byId = new Map();
+    e.uses.forEach(u => byId.set(u.id, [...(byId.get(u.id) || []), u]));
+    for (const [id, us] of byId) if (us.length >= 2) inner.push({ id, text: e.text, areas: us.map(u => u.area) });
+  }
+  return { pairs, shared, inner };
+}
+
+if (typeof module !== 'undefined') module.exports = { check, bytes, guessArea, findHeader, pickTextCol, idCols, AREAS, similarity, findDuplicates };
