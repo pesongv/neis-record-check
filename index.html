@@ -38,6 +38,17 @@
   .drop small { display: block; color: var(--sub); margin-top: 12px; }
   .demo { margin-top: 16px; background: none; color: var(--blue); font-weight: 600; text-decoration: underline; }
   .lock { margin-top: 22px; color: var(--green); font-size: 14px; }
+  .vault { margin-top: 22px; background: #fff; border-radius: 14px; padding: 16px 18px; text-align: left; }
+  .vault h3 { margin: 0 0 10px; font-size: 16px; }
+  .vault .item { display: flex; align-items: center; gap: 8px; padding: 8px 0; border-top: 1px solid var(--line); }
+  .vault .item b { flex: 1; cursor: pointer; }
+  .vault .item small { color: var(--sub); }
+  .vault input, dialog input { padding: 9px 12px; border: 1px solid var(--line); border-radius: 8px; font: inherit; }
+  .vault .link { background: none; color: var(--sub); text-decoration: underline; font-size: 13px; padding: 4px 0; }
+  dialog { border: 0; border-radius: 16px; padding: 22px; width: min(380px, 90vw); }
+  dialog h3 { margin: 0 0 6px; }
+  dialog input { display: block; width: 100%; margin: 8px 0; }
+  dialog .row { display: flex; gap: 8px; justify-content: flex-end; }
 
   /* 결과 화면 */
   #result { padding: 24px 0 60px; }
@@ -145,6 +156,7 @@
 <body>
 <div class="top"><div class="wrap">
   <div class="brand">📝 나이스 생기부 점검</div>
+  <button class="btn ghost" id="save" hidden>💾 저장</button>
   <button class="btn ghost" id="again" hidden>↺ 처음으로</button>
   <button class="btn" id="print" hidden>🖨️ 보고서 인쇄·PDF</button>
 </div></div>
@@ -169,7 +181,15 @@
     </label>
     <button class="demo" id="demo">처음이세요? 예시 파일로 먼저 해보기 →</button>
     <div class="lock">🔒 파일은 이 컴퓨터 밖으로 나가지 않아요. 인터넷 어디에도 올라가지 않습니다.</div>
+    <div id="vault" class="vault" hidden></div>
   </section>
+  <dialog id="pwDlg"><form method="dialog">
+    <h3 id="pwTitle"></h3><p class="hint" id="pwHint"></p>
+    <input type="password" id="pw1" placeholder="비밀번호" autocomplete="new-password">
+    <input type="password" id="pw2" placeholder="비밀번호 한 번 더" autocomplete="new-password">
+    <p class="cnt red" id="pwErr"></p>
+    <div class="row"><button class="btn ghost" value="cancel" formnovalidate>취소</button><button class="btn" value="ok" id="pwOk">확인</button></div>
+  </form></dialog>
 
   <!-- 2. 결과 화면 -->
   <section id="result" hidden>
@@ -313,7 +333,7 @@ async function ocr(img, label) {
 }
 function show() {
   document.body.classList.add('wide');
-  $('#start').hidden = true; $('#result').hidden = false; $('#again').hidden = $('#print').hidden = false;
+  $('#start').hidden = true; $('#result').hidden = false; $('#again').hidden = $('#print').hidden = $('#save').hidden = false;
   render(); scrollTo(0, 0);
 }
 
@@ -343,6 +363,7 @@ function render() {
   $('#dupView').innerHTML = renderDup();
   $('#listView').innerHTML = renderList();
   document.querySelectorAll('#listView .stu').forEach(updateLeft);
+  autosave();
 }
 
 function renderList() {
@@ -479,11 +500,103 @@ $('#listView').addEventListener('input', e => {
   const art = e.target.closest('.stu');
   if (!art || e.target.tagName !== 'TEXTAREA') return;
   edits.set(keyOf(results[art.dataset.i]), e.target.value);
-  updateLeft(art);
+  updateLeft(art); autosave();
 });
 $('#showNames').addEventListener('change', render);
 $('#print').addEventListener('click', printReport);
-$('#again').addEventListener('click', () => { sheets = []; edits.clear(); document.body.classList.remove('wide'); view = 'all'; $('#file').value = ''; $('#result').hidden = true; $('#start').hidden = false; $('#again').hidden = $('#print').hidden = true; });
+// ---------- 저장소: 이 브라우저 안에만, 비밀번호로 암호화(AES-GCM)해서 저장 ----------
+// 비밀번호를 잊으면 아무도 열 수 없음 (저장된 것 모두 지우고 새로 시작)
+const idb = (mode, fn) => new Promise((ok, no) => {
+  const q = indexedDB.open('neis-check', 1);
+  q.onupgradeneeded = () => q.result.createObjectStore('v');
+  q.onerror = () => no(q.error);
+  q.onsuccess = () => { const t = q.result.transaction('v', mode), r = fn(t.objectStore('v')); t.oncomplete = () => ok(r?.result); t.onerror = () => no(t.error); };
+});
+const dbGet = k => idb('readonly', st => st.get(k)), dbPut = (k, v) => idb('readwrite', st => st.put(v, k)), dbDel = k => idb('readwrite', st => st.delete(k));
+let vkey = null, curId = null, saveTimer;
+async function deriveKey(pw, salt) {
+  const base = await crypto.subtle.importKey('raw', new TextEncoder().encode(pw), 'PBKDF2', false, ['deriveKey']);
+  return crypto.subtle.deriveKey({ name: 'PBKDF2', salt, iterations: 310000, hash: 'SHA-256' }, base, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
+}
+async function enc(obj, key = vkey) {
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  return { iv, ct: await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, new TextEncoder().encode(JSON.stringify(obj))) };
+}
+const dec = async (b, key = vkey) => JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b.iv }, key, b.ct)));
+
+// 비밀번호 창: 처음이면 새로 정하기, 아니면 잠금 풀기. 풀리면 true
+function askKey() {
+  return new Promise(async done => {
+    const meta = await dbGet('meta'), d = $('#pwDlg');
+    $('#pwTitle').textContent = meta ? '🔑 비밀번호를 넣어 주세요' : '🔑 저장소 비밀번호 정하기';
+    $('#pwHint').textContent = meta ? '저장할 때 정한 비밀번호예요.' : '저장한 파일은 이 비밀번호로 잠겨요. 잊으면 열 수 없으니 꼭 기억해 두세요. (4자 이상)';
+    $('#pw2').hidden = !!meta; $('#pw1').value = $('#pw2').value = ''; $('#pwErr').textContent = '';
+    d.showModal(); $('#pw1').focus();
+    d.onclose = () => done(!!vkey);
+    $('#pwOk').onclick = async e => {
+      e.preventDefault();
+      const pw = $('#pw1').value;
+      try {
+        if (meta) {
+          const key = await deriveKey(pw, meta.salt);
+          if ((await dec(meta.chk, key)) !== 'ok') throw 0;
+          vkey = key;
+        } else {
+          if (pw.length < 4) return $('#pwErr').textContent = '4자 이상으로 정해 주세요';
+          if (pw !== $('#pw2').value) return $('#pwErr').textContent = '두 비밀번호가 달라요';
+          const salt = crypto.getRandomValues(new Uint8Array(16)), key = await deriveKey(pw, salt);
+          await dbPut('meta', { salt, chk: await enc('ok', key) });
+          vkey = key;
+        }
+        d.close(); done(true);
+      } catch { $('#pwErr').textContent = '비밀번호가 맞지 않아요'; }
+    };
+  });
+}
+async function saveNow() {
+  if (!vkey || !sheets.length) return;
+  curId ??= 'f:' + Date.now();
+  const title = [...new Set(sheets.map(sh => sh.title.split(' · ')[0]))].join(', ');
+  await dbPut(curId, await enc({ title, savedAt: Date.now(), sheets: sheets.map(({ title, rows, hd, head, col, area, ids, recs }) => ({ title, rows, hd, head, col, area, ids, recs })), edits: [...edits] }));
+  $('#save').textContent = '✅ 자동 저장 중';
+}
+const autosave = () => { if (curId && vkey) { clearTimeout(saveTimer); saveTimer = setTimeout(saveNow, 800); } };
+$('#save').addEventListener('click', async () => {
+  if (!vkey && !(await askKey())) return;
+  await saveNow(); toast('저장했어요. 이제 고치는 내용도 자동으로 저장돼요');
+});
+async function renderVault() {
+  const v = $('#vault'), meta = await dbGet('meta').catch(() => null);
+  const keys = (await idb('readonly', st => st.getAllKeys()).catch(() => [])).filter(k => k.startsWith('f:'));
+  v.hidden = !meta || !keys.length;
+  if (v.hidden) return;
+  if (!vkey) {
+    v.innerHTML = `<h3>📂 저장된 파일 ${keys.length}개</h3><button class="btn" data-v="unlock">🔑 비밀번호 넣고 열기</button>
+      <div><button class="link" data-v="reset">비밀번호를 잊었어요 (저장된 것 모두 지우기)</button></div>`;
+    return;
+  }
+  const items = (await Promise.all(keys.map(async k => ({ k, ...(await dec(await dbGet(k))) })))).sort((a, b) => b.savedAt - a.savedAt);
+  v.innerHTML = `<h3>📂 저장된 파일</h3>` + items.map(it => `<div class="item"><b data-v="open" data-k="${h(it.k)}">📄 ${h(it.title)}</b>
+    <small>${new Date(it.savedAt).toLocaleString('ko-KR', { dateStyle: 'short', timeStyle: 'short' })}</small>
+    <button class="btn ghost" data-v="open" data-k="${h(it.k)}">열기</button><button class="btn ghost" data-v="del" data-k="${h(it.k)}">🗑</button></div>`).join('');
+}
+$('#vault').addEventListener('click', async e => {
+  const b = e.target.closest('[data-v]'); if (!b) return;
+  const { v, k } = b.dataset;
+  if (v === 'unlock') { if (await askKey()) renderVault(); }
+  if (v === 'reset' && confirm('저장된 파일을 모두 지우고 비밀번호도 새로 정해요. 되돌릴 수 없어요. 지울까요?')) {
+    await idb('readwrite', st => st.clear()); vkey = null; renderVault();
+  }
+  if (v === 'del' && confirm('이 파일을 저장소에서 지울까요? 되돌릴 수 없어요.')) { await dbDel(k); renderVault(); }
+  if (v === 'open') {
+    const it = await dec(await dbGet(k));
+    sheets = it.sheets; edits.clear(); it.edits.forEach(([a, b]) => edits.set(a, b));
+    curId = k; $('#save').textContent = '✅ 자동 저장 중'; show();
+  }
+});
+renderVault();
+
+$('#again').addEventListener('click', () => { curId = null; $('#save').textContent = '💾 저장'; renderVault(); sheets = []; edits.clear(); document.body.classList.remove('wide'); view = 'all'; $('#file').value = ''; $('#result').hidden = true; $('#start').hidden = false; $('#again').hidden = $('#print').hidden = $('#save').hidden = true; });
 $('#demo').addEventListener('click', () => { DEMO.forEach(([t, rows]) => addSheet(t, rows)); show(); });
 $('#file').addEventListener('change', e => load(e.target.files));
 const drop = $('#drop');
