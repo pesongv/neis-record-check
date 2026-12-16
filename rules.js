@@ -384,6 +384,7 @@ function sheetRecords(rows, hd, col, ids, area) {
   body.forEach((r, n) => {
     let text = String(r[col] ?? '').trim();
     if (r.map(norm).join('|') === headKey || (norm(r[col]) && norm(r[col]) === norm(rows[hd][col]))) return; // 반복 제목 줄
+    if (/^(번호|번|학번|출석번호)$/.test(norm(r[ids.num])) || /^(성명|이름)$/.test(norm(r[ids.name]))) return; // 모양이 조금 다른 제목 줄
     if (text && !/[가-힣]/.test(text)) return;                       // 쪽 번호('1 / 12') 같은 줄
     if (/^[※*]/.test(text)) return;                                  // '※ 안내' 줄
     if (isHeaderish(text)) text = '';                                // '희망분야' 같은 칸 이름: 글은 아니지만 학생·영역 시작은 맞음

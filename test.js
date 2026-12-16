@@ -176,7 +176,11 @@ const cc = [
   [1, E, E, 1, '진로활동', E, '희망분야', E, E, E],
   [E, E, E, E, E, E, '진로 탐색 활동에 참여함.', E, E, E],
   [2, E, E, 1, '진로활동', E, '희망분야', E, E, E],
-  [E, E, E, E, E, E, '직업 체험 보고서를 작성함.', E, E, E],
+  [E, E, E, E, E, E, '직업 체험 보고서를', E, E, E],
+  [E, E, E, E, E, E, 3, '/', 12, E],
+  ['번 호', '성  명', E, '학년', '창의적체험활동', E, E, E, E, E],
+  [E, E, E, E, '영역', E, '특기사항', E, E, E],
+  [E, E, E, E, E, E, '작성함.', E, E, E],
   [E, E, E, E, E, E, 2, '/', 12, E]];
 const ch = findHeader(cc), cr = sheetRecords(cc, ch, pickTextCol(cc, ch), idCols(cc[ch], cc.slice(ch + 1)), '창체');
 assert.deepStrictEqual(cr.map(r => `${r.id}|${r.name}|${r.area}|${r.text}`), [
@@ -184,5 +188,5 @@ assert.deepStrictEqual(cr.map(r => `${r.id}|${r.name}|${r.area}|${r.text}`), [
   '7-1|가상갑|동아리|(체육부) 배드민턴 기술을 꾸준히 연습함.',
   '7-1|가상갑|진로|진로 탐색 활동에 참여함.',
   '7-2|가상을|자율|친구들의 의견을 경청하는 태도가 돋보임.',
-  '7-2|가상을|진로|직업 체험 보고서를 작성함.']);
+  '7-2|가상을|진로|직업 체험 보고서를작성함.']);
 console.log('모든 점검 통과');
