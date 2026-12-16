@@ -305,6 +305,9 @@ assert.ok(more('소중함을 느꼈음.').includes('소중함을 느끼고 점�
     ['3-2', '세특', '기록을 측정하여 그래프로 정리하고 꾸준히 연습함.'], ['3-3', '세특', '체력 측정 결과를 분석함.']]);
 }
 
+// 세특은 바이트 한도 없음 (여러 과목이 한 칸에)
+assert.ok(!check('가'.repeat(2000) + '함.', '세특').some(i => /바이트|넘/.test(i.msg)), '세특 한도 없음');
+
 // 맞춤법 사전 (화면용 엔진을 node에서 브라우저인 척 실행)
 const zlib = require('zlib'), fsx = require('fs');
 global.window = global; global.document = { currentScript: null };

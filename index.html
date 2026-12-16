@@ -19,7 +19,11 @@
 <style>
   :root { --blue: #3b5bdb; --red: #e03131; --red-bg: #fff0f0; --yel: #e8890c; --yel-bg: #fff8e6; --green: #2f9e44; --line: #e9ecef; --sub: #6b7280; }
   * { box-sizing: border-box; }
-  body { margin: 0; background: #f5f7fb; color: #1f2937; font-family: -apple-system, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif; line-height: 1.6; }
+  /* 화면 글꼴: 주아 (사이트 안 파일, OFL). 학생 글은 띄어쓰기가 잘 보이게 기본 글꼴 그대로 */
+  @font-face { font-family: 'Jua'; src: url('lib/font/Jua-Regular.ttf') format('truetype'); font-display: swap; }
+  :root { --plain: -apple-system, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif; }
+  body { margin: 0; background: #f5f7fb; color: #1f2937; font-family: 'Jua', var(--plain); line-height: 1.6; }
+  table.rec td.txt, table.rec td.aft, textarea, .text, mark, #report td.body { font-family: var(--plain); }
   button { font: inherit; cursor: pointer; border: 0; border-radius: 10px; }
   .wrap { max-width: 920px; margin: 0 auto; padding: 0 20px; }
   body.wide .wrap { max-width: 1400px; }
@@ -203,7 +207,7 @@
     <label class="drop" id="drop">
       <div class="icon">📂</div>
       <b>파일을 여기에 끌어다 놓으세요</b>
-      <span>엑셀 · 나이스에서 저장한 PDF</span><br>
+      <span>나이스에서 저장한 엑셀, PDF</span><br>
       <span class="pick">파일 고르기</span>
       <small>세특 · 창체 · 행발 파일을 한꺼번에 넣으면 학생 간 중복 문장까지 찾아요</small>
       <input id="file" type="file" accept=".xlsx,.xls,.csv,.numbers,.pdf" multiple hidden>
@@ -562,11 +566,11 @@ function diffHtml(a, b) {
 
 // ---------- 이벤트 ----------
 const toast = msg => { const t = $('#toast'); t.textContent = msg; t.classList.add('on'); setTimeout(() => t.classList.remove('on'), 1800); };
-Object.assign(LIMITS, JSON.parse(localStorage.getItem('limits2') || '{}')); // 자유학기 3000으로 바뀌어서 저장 이름도 바꿈
+Object.assign(LIMITS, JSON.parse(localStorage.getItem('limits3') || '{}')); // 한도가 바뀔 때마다 저장 이름도 바꿈 (세특 한도 없음)
 $('#limits').innerHTML = AREAS.map(a => `<label>${a} <input type="number" min="0" step="100" data-area="${a}" value="${LIMITS[a] || 0}"></label>`).join('');
 $('#limits').addEventListener('change', e => {
   LIMITS[e.target.dataset.area] = Math.max(0, +e.target.value || 0);
-  localStorage.setItem('limits2', JSON.stringify(LIMITS));
+  localStorage.setItem('limits3', JSON.stringify(LIMITS));
   render();
 });
 $('#minSim').addEventListener('change', render);
