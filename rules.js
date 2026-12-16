@@ -55,8 +55,44 @@ const VIEW_CONTEXT = [
   [/문제|해결|대안|개선/, ['대안을 제시함', '에 대해 토의함', '적용하여 해결함']],
   [/소감|감정|마음|기분|보람/, ['표현함', '라고 표현함', '소감을 발표함', '기록함']],
 ];
-// 추천 말 3개: [{ from: 바꿀 글, to: 바꿀 말 }]. '에 대해 토의함'은 앞의 '을/를'까지 바꿈
+// 더 나아간 추천 (행동으로 실천·달라진 모습·더 깊이 탐구). '?' = 실제로 한 행동인지 선생님이 확인 (chk)
+// '@…' = 앞의 '을/를'을 살려 이어 씀 (중요성을 바탕으로 …), '에 …' = 을/를까지 바꿈, '하며'·'근거' 등은 '~다고' 뒤에만
+const VIEW_MORE = {
+  learn: ['?@바탕으로 모둠 활동에 앞장섬', '?@바탕으로 점차 성장한 모습을 보임', '?에 대해 자료를 찾아 탐구함', '?@실제 활동에 적용함'],
+  '다짐함': ['?다짐한 대로 꾸준히 실천함', '?다짐한 뒤 점차 달라진 태도를 보임'],
+  '생각함': ['^근거를 들어 주장함'],
+  '느낌': ['^소감문에 씀', '?^하며 적극적으로 참여함'],
+  '라고 느낌': ['라고 소감문에 씀', '?라고 하며 적극적으로 참여함'],
+};
+const VIEW_MORE_CONTEXT = [
+  [/원리|기술|방법|동작|자세|전략/, '?@익혀 기록이 향상됨'],
+  [/진로|꿈|직업|미래|전공|적성/, '?에 대해 조사하고 진로 계획을 세움'],
+];
+const VIEW_FAMILY = { '이해함': 'learn', '이해했음': 'learn', '배움': 'learn', '배웠음': 'learn', '알게 됨': 'learn', '알게 되었음': 'learn', '알게 됐음': 'learn',
+  '깨달음': 'learn', '깨달았음': 'learn', '다짐했음': '다짐함', '생각했음': '생각함', '느꼈음': '느낌' };
+
+// 추천 말: 기본 3개 + 더 나아간 추천 최대 4개. [{ from: 바꿀 글, to: 바꿀 말, chk?: 내용 확인 }]. '에 대해 토의함'은 앞의 '을/를'까지 바꿈
 function viewAlts(text, s, phrase) {
+  return [...viewBase(text, s, phrase), ...viewMore(text, s, phrase)];
+}
+function viewMore(text, s, phrase) {
+  const before = text.slice(Math.max(0, s - 25), s), obj = before.match(/[을를] $/), quote = /고 $/.test(before), about = /에 대해 $/.test(before);
+  const list = [...VIEW_MORE_CONTEXT.filter(([re]) => VIEW_FAMILY[phrase] === 'learn' || phrase === 'learn' ? re.test(before) : false).map(([, a]) => a),
+    ...(VIEW_MORE[VIEW_FAMILY[phrase] || phrase] || [])];
+  const out = [];
+  for (let a of list) {
+    const chk = a.startsWith('?'); if (chk) a = a.slice(1);
+    if (a.startsWith('^')) { if (!quote) continue; a = a.slice(1); }
+    if (a.startsWith('@')) { if (!obj) continue; out.push({ from: obj[0] + phrase, to: obj[0] + a.slice(1), chk }); }
+    else if (a.startsWith('에 ')) {
+      if (obj) out.push({ from: obj[0] + phrase, to: a, chk });
+      else if (about && a.startsWith('에 대해 ')) out.push({ from: phrase, to: a.slice(5), chk }); // 진로에 대해 알게 됨 → 진로에 대해 조사하고 …
+    }
+    else out.push({ from: phrase, to: a, chk });
+  }
+  return out.slice(0, 4);
+}
+function viewBase(text, s, phrase) {
   const before = text.slice(Math.max(0, s - 25), s), pool = VIEW_ALTS[phrase] || [];
   const prefer = VIEW_CONTEXT.filter(([re]) => re.test(before)).flatMap(([, l]) => l);
   const rank = a => (prefer.includes(a) ? prefer.indexOf(a) : 100) * 100 + pool.indexOf(a);
@@ -258,7 +294,7 @@ function check(text, area = '공통', limit = LIMITS[area] || 0) {
   each(/\d{4}\s*[./년-]\s*\d{1,2}\s*[./월-]\s*\d{1,2}[.일]?/g, (m, s, e) => {
     if (!/^\d{4}\.\d{2}\.\d{2}\.$/.test(m[0])) add(s, e, 'warn', '날짜는 2026.03.01. 형식으로');
   });
-  each(RE.view, (m, s, e) => { add(s, e, 'warn', '학생 입장 표현이에요. 교사가 본 행동으로 바꿔 보세요'); out.at(-1).alts = viewAlts(text, s, m[0]); });
+  each(RE.view, (m, s, e) => { if (m[1] === '느낌' && !/고 $/.test(text.slice(0, s))) return; add(s, e, 'warn', '학생 입장 표현이에요. 교사가 본 행동으로 바꿔 보세요'); out.at(-1).alts = viewAlts(text, s, m[0]); });
   each(/ {2,}/g, (m, s, e) => add(s, e, 'warn', '빈칸이 두 번 이상', ' '));
   if (speller) each(/[가-힣]{2,}/g, (m, s, e) => {
     if (myWords.has(m[0]) || out.some(o => o.s < e && o.e > s)) return; // 내 사전·이미 지적한 곳

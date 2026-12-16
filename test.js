@@ -204,7 +204,7 @@ assert.deepStrictEqual(check('방과후 활동에 성실히 참여함.', '세특
 // 학생 입장 표현: 문장 끝에서만, 추천 말 붙음
 assert.deepStrictEqual(check('배움을 실천함. 이해한 내용을 발표함.', '세특'), []);
 const vw = check('협동의 중요성을 배움. 원리를 이해함.', '세특');
-assert.deepStrictEqual(vw.map(i => i.alts.map(a => a.to)), [['발표함', '에 대해 토의함', '에 대한 활동지를 작성함'], ['설명함', '적용하여 해결함', '비교함']]);
+assert.deepStrictEqual(vw.map(i => i.alts.filter(a => !a.chk).map(a => a.to)), [['발표함', '에 대해 토의함', '에 대한 활동지를 작성함'], ['설명함', '적용하여 해결함', '비교함']]);
 assert.deepStrictEqual(vw[0].alts[1], { from: '을 배움', to: '에 대해 토의함' });
 assert.strictEqual(check('진로에 대해 알게 됨.', '세특')[0].alts[0].to, '심도 있게 탐색함');
 
@@ -278,6 +278,15 @@ assert.ok(check('손흥민 선수처럼 꾸준히 노력함.', '세특').some(i 
 for (const x of ['축구 선수를 꿈꿈.', '국가대표 선수의 경기를 분석함.', '좋아하는 가수의 노래를 부름.', '유명한 배우의 연기를 감상함.', '배드민턴 선수처럼 연습함.', '산을 넘어 목적지에 도착함.',
   '퍼즐 조각을 맞춤.', '팀원과 호흡을 맞춤.', '학급 반장으로서 노력함.', '반듯이 앉아 수업에 참여함.', '편안한 느낌을 줌.'])
   assert.ok(!check(x, '세특').some(i => /현존 인물|맞히다|로서|로써|너머|반드시|학생 입장/.test(i.msg)), x);
+
+// 더 나아간 추천 (실천·달라진 모습·탐구, 👀 내용 확인)
+const more = (x, ph) => check(x, '세특').find(i => i.alts && !i.word).alts.filter(a => a.chk).map(a => { const k = x.lastIndexOf(a.from); return x.slice(0, k) + a.to + x.slice(k + a.from.length); });
+assert.deepStrictEqual(more('협동의 중요성을 깨달음.'), ['협동의 중요성을 바탕으로 모둠 활동에 앞장섬.', '협동의 중요성을 바탕으로 점차 성장한 모습을 보임.', '협동의 중요성에 대해 자료를 찾아 탐구함.', '협동의 중요성을 실제 활동에 적용함.']);
+assert.ok(more('배드민턴 기술을 배움.').includes('배드민턴 기술을 익혀 기록이 향상됨.'));
+assert.ok(more('진로에 대해 알게 됨.').includes('진로에 대해 조사하고 진로 계획을 세움.'));
+assert.ok(more('최선을 다하겠다고 다짐함.').includes('최선을 다하겠다고 다짐한 대로 꾸준히 실천함.'));
+assert.ok(more('경기가 재미있다고 느낌.').includes('경기가 재미있다고 하며 적극적으로 참여함.'));
+assert.ok(!check('편안한 느낌.', '세특').some(i => i.alts), '명사로 끝난 느낌은 지적 안 함');
 
 // 맞춤법 사전 (화면용 엔진을 node에서 브라우저인 척 실행)
 const zlib = require('zlib'), fsx = require('fs');

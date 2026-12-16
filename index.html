@@ -127,6 +127,8 @@
   table.rec td.iss li { padding: 2px 0; }
   table.rec .alts { margin: 3px 0 2px 18px; display: flex; flex-wrap: wrap; gap: 4px; align-items: center; color: var(--sub); }
   table.rec .alts button { padding: 2px 8px; font-size: 12px; border-radius: 999px; background: #eef4ff; color: #3b5bdb; font-weight: 700; }
+  table.rec .alts button.chk { background: #fff9db; color: #8a6d00; border: 1px dashed #e0b400; }
+  table.rec .alts .chk-l { flex-basis: 100%; margin-top: 2px; font-size: 12px; }
   table.rec .mini { display: flex; gap: 4px; margin-top: 6px; }
   table.rec .mini button { padding: 4px 8px; font-size: 12px; font-weight: 700; background: #eef1f6; color: #374151; border-radius: 6px; }
   table.rec .mini button.done { background: var(--green); color: #fff; }
@@ -458,7 +460,7 @@ function row(r, i) {
       <div class="mini">${open
         ? '<button class="done" data-act="done">✅ 수정 완료</button><button data-act="reset">↺ 자동 수정본으로</button>'
         : `<button class="copy" data-act="copy">📋 복사</button><button data-act="edit">✏️ ${edited ? '다시 고치기' : '직접 고치기'}</button>${edited ? '<button data-act="reset">↺ 자동 수정본으로</button>' : ''}`}</div></td>
-    <td class="iss">${r.iss.length ? `<ul>${r.iss.map(x => `<li class="${x.lv}-t">${x.lv === 'error' ? '🔴' : '🟡'} <b>${h(r.text.slice(x.s, x.e).slice(0, 20))}${x.e - x.s > 20 ? '…' : ''}</b>${x.fix != null ? ` → <b class="ok-t">${h(x.fix) || '(지우기)'}</b>` : ''} <span style="color:var(--sub)">${h(x.msg)}</span>${x.alts ? `<div class="alts">추천: ${x.alts.map(a => `<button data-act="alt" data-from="${h(a.from)}" data-to="${h(a.to)}"${x.word ? ' data-any="1"' : ''}>${a.to.startsWith('에 ') ? '…' : ''}${h(a.to)}</button>`).join('')}${x.word ? `<button data-act="myword" data-w="${h(x.word)}" style="background:#ebfbee;color:#2b8a3e">✔ 맞는 말</button>` : ''}</div>` : ''}</li>`).join('')}</ul>` : '<span class="ok-t">✅ 통과</span>'}</td>
+    <td class="iss">${r.iss.length ? `<ul>${r.iss.map(x => `<li class="${x.lv}-t">${x.lv === 'error' ? '🔴' : '🟡'} <b>${h(r.text.slice(x.s, x.e).slice(0, 20))}${x.e - x.s > 20 ? '…' : ''}</b>${x.fix != null ? ` → <b class="ok-t">${h(x.fix) || '(지우기)'}</b>` : ''} <span style="color:var(--sub)">${h(x.msg)}</span>${x.alts ? `<div class="alts">추천: ${x.alts.map((a, k) => `${a.chk && !x.alts[k - 1]?.chk ? '<span class="chk-l">👀 실제로 그랬다면:</span>' : ''}<button data-act="alt" data-from="${h(a.from)}" data-to="${h(a.to)}"${x.word ? ' data-any="1"' : ''}${a.chk ? ' class="chk" title="실제로 한 행동·달라진 모습인지 확인하고 고르세요"' : ''}>${/^(에 |[을를] )/.test(a.to) ? '…' : ''}${h(a.to)}</button>`).join('')}${x.word ? `<button data-act="myword" data-w="${h(x.word)}" style="background:#ebfbee;color:#2b8a3e">✔ 맞는 말</button>` : ''}</div>` : ''}</li>`).join('')}</ul>` : '<span class="ok-t">✅ 통과</span>'}</td>
   </tr>`;
 }
 
