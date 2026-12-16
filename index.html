@@ -364,21 +364,23 @@ function show() {
   render(); scrollTo(0, 0); loadSpell();
 }
 
-// 맞춤법 사전: 화면이 뜬 뒤 천천히 불러와서 다시 점검 (못 불러와도 나머지 점검은 그대로)
-async function loadSpell() {
-  if (loadSpell.on) return; loadSpell.on = true;
-  try {
-    await need('lib/spell/hunspell.js');
-    const gz = async f => { // GitHub Pages가 압축을 풀어서 줄 때도 있어서 첫 두 바이트로 확인
-      const b = new Uint8Array(await (await fetch(f)).arrayBuffer());
-      return b[0] === 0x1f && b[1] === 0x8b ? new Uint8Array(await new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()) : b;
-    };
-    const [aff, dic] = await Promise.all([gz('lib/spell/ko.aff.gz'), gz('lib/spell/ko.dic.gz')]);
-    let ready; const wait = new Promise(r => ready = r), M = Module({ onRuntimeInitialized: () => ready() }); await wait;
-    setSpeller(makeSpeller(M, aff, dic), JSON.parse(localStorage.myWords || '[]'));
-    render(); toast('📖 맞춤법 사전 점검까지 끝났어요');
-  } catch (e) { console.error(e); }
+// 맞춤법 사전: 화면 뒤 일꾼이 따로 검사 → 결과가 오면 다시 그림 (못 불러와도 나머지 점검은 그대로)
+let spellW = null;
+const spellMap = new Map(), myList = () => JSON.parse(localStorage.myWords || '[]');
+function loadSpell() {
+  if (spellW) return;
+  try { spellW = new Worker('lib/spell/worker.js'); } catch (e) { console.error(e); return; }
+  let first = true;
+  spellW.onmessage = e => {
+    for (const [w, sug] of e.data) spellMap.set(w, sug);
+    const ta = document.activeElement?.closest?.('.stu') && document.activeElement.tagName === 'TEXTAREA' ? document.activeElement.closest('.stu') : null;
+    if (ta) updateLeft(ta); else render(); // 고치는 중이면 그 칸만 (입력이 끊기지 않게)
+    if (first) { first = false; toast('📖 맞춤법 사전 점검까지 끝났어요'); }
+  };
+  spellW.onerror = e => console.error(e);
+  setSpeller(spellMap, myList()); render();
 }
+const askSpell = () => { if (spellW && spellMissing.size) { spellW.postMessage([...spellMissing]); spellMissing.clear(); } };
 
 // 시트 → 학생별 기록 (학생은 반-번호로만, 이름 칸은 쓰지 않음)
 function recsOf(sh) {
@@ -388,6 +390,7 @@ function recsOf(sh) {
 
 // ---------- 그리기 ----------
 function render() {
+  queueMicrotask(askSpell); // 다 그린 뒤, 처음 보는 낱말을 사전 일꾼에게
   results = totalLimitIssues(sheets.flatMap(sh => recsOf(sh).map(r => ({ ...r, iss: check(r.text, r.area, TOTAL_AREAS.includes(r.area) ? 0 : LIMITS[r.area]) }))));
   dup = findDuplicates(results, +$('#minSim').value);
   const err = results.reduce((n, r) => n + r.iss.filter(i => i.lv === 'error').length, 0);
@@ -603,7 +606,7 @@ $('#listView').addEventListener('click', e => {
   }
   if (act === 'myword') { // 내 사전에 넣기: 이 브라우저에만 저장, 다음부터 지적 안 함
     const w = e.target.closest('button').dataset.w, mine = [...new Set([...JSON.parse(localStorage.myWords || '[]'), w])];
-    localStorage.myWords = JSON.stringify(mine); setSpeller(speller, mine); render(); toast(`'${w}'은(는) 이제 지적하지 않아요`);
+    localStorage.myWords = JSON.stringify(mine); setSpeller(spellMap, mine); render(); toast(`'${w}'은(는) 이제 지적하지 않아요`);
     return;
   }
   if (act === 'alt') { // 추천 말로 바꾸기: 수정 후 글에서 문장 끝의 그 표현을 바꿈 (맞춤법 추천은 어디든)
@@ -625,7 +628,7 @@ $('#listView').addEventListener('input', e => {
   const art = e.target.closest('.stu');
   if (!art || e.target.tagName !== 'TEXTAREA') return;
   edits.set(keyOf(results[art.dataset.i]), e.target.value);
-  updateLeft(art); autosave();
+  updateLeft(art); autosave(); clearTimeout(askSpell.t); askSpell.t = setTimeout(askSpell, 400);
 });
 $('#showNames').addEventListener('change', render);
 $('#print').addEventListener('click', printReport);

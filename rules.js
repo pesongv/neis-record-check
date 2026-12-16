@@ -194,7 +194,7 @@ const jong = ch => { const c = ch.charCodeAt(0) - 0xAC00; return c >= 0 && c < 1
 // 결과: [{ s, e, lv: 'error'|'warn', msg, fix? }]  s~e = 글자 위치, fix = 자동으로 바꿀 말
 // 한국어 맞춤법 사전 (hunspell-dict-ko): 사전에 없는 낱말 → 🟡 + 추천
 // ponytail: 화면 쪽 한 줄에서 처리 (낱말마다 결과를 기억해서 두 번째부터는 바로)
-let speller = null, myWords = new Set();
+let speller = null, myWords = new Set(); // speller: 낱말 → 추천 결과표 (Map)
 function makeSpeller(Mod, aff, dic) { // Mod: 준비된 hunspell 엔진, aff·dic: 사전 파일 바이트 → '사전에 있는 말인가' 함수
   Mod.FS.writeFile('/ko.aff', aff); Mod.FS.writeFile('/ko.dic', dic);
   const str = t => Mod.allocateUTF8(t), ptr = Mod.cwrap('Hunspell_create', 'number', ['number', 'number'])(str('/ko.aff'), str('/ko.dic'));
@@ -202,9 +202,7 @@ function makeSpeller(Mod, aff, dic) { // Mod: 준비된 hunspell 엔진, aff·di
   return w => { const wp = str(w.normalize()), ok = !!spell(ptr, wp); Mod._free(wp); return ok; };
 }
 // 사전에 없는 말 → 자모 하나만 바꿔서 사전에 있는 말이 되면 그게 추천 (참어함 → 참여함). 엔진의 추천 기능은 느려서(낱말당 최대 0.5초) 안 씀
-const spellMemo = new Map();
-function spellSug(w) {
-  if (spellMemo.has(w)) return spellMemo.get(w);
+function spellSuggest(w, speller) { // 화면 뒤 일꾼(lib/spell/worker.js)에서 실행
   let res = null;
   const cs = [...w];
   if (!speller(w) && cs.length <= 10) {
@@ -224,9 +222,11 @@ function spellSug(w) {
       res = [...set].slice(0, 3);
     }
   }
-  spellMemo.set(w, res); return res;
+  return res;
 }
-const setSpeller = (fn, words = []) => { if (fn !== speller) spellMemo.clear(); speller = fn; myWords = new Set(words); };
+// 화면 쪽: 일꾼이 보내 준 결과표만 봄. 아직 모르는 낱말은 spellMissing에 모아 일꾼에게 보냄 → 화면이 멈추지 않음
+const spellMissing = new Set();
+const setSpeller = (map, words = []) => { speller = map; myWords = new Set(words); };
 
 function check(text, area = '공통', limit = LIMITS[area] || 0) {
   const out = [];
@@ -263,7 +263,8 @@ function check(text, area = '공통', limit = LIMITS[area] || 0) {
   if (speller) each(/[가-힣]{2,}/g, (m, s, e) => {
     if (myWords.has(m[0]) || out.some(o => o.s < e && o.e > s)) return; // 내 사전·이미 지적한 곳
     // 띄어쓰기만 다른 추천(스포츠클럽 → 스포츠 클럽)이나 추천이 없는 말(고유명사 등)은 넘김: 진짜 오타만
-    const sug = spellSug(m[0]) || []; // 추천이 없는 말(외래어·고유명사 등)은 넘김: 자모 하나 차이 진짜 오타만
+    if (!speller.has(m[0])) { spellMissing.add(m[0]); return; }
+    const sug = speller.get(m[0]) || []; // 추천이 없는 말(외래어·고유명사 등)은 넘김: 자모 하나 차이 진짜 오타만
     if (sug.length) { add(s, e, 'warn', '사전에 없는 말이에요. 오타인지 확인 (맞으면 ✔ 맞는 말)'); Object.assign(out.at(-1), { alts: sug.map(to => ({ from: m[0], to })), word: m[0] }); }
   });
 
@@ -602,4 +603,4 @@ function sheetRecords(rows, hd, col, ids, area) {
     .sort((a, b) => a[0][0] - b[0][0] || a[0][1] - b[0][1] || a[1] - b[1]).map(x => x[2]);
 }
 
-if (typeof module !== 'undefined') module.exports = { makeSpeller, setSpeller, totalLimitIssues, TOTAL_AREAS, isHeaderish, sheetRecords, studentId, splitRecords, check, applyFixes, bytes, LIMITS, guessArea, findHeader, pickTextCol, idCols, AREAS, similarity, findDuplicates };
+if (typeof module !== 'undefined') module.exports = { makeSpeller, setSpeller, spellSuggest, spellMissing, totalLimitIssues, TOTAL_AREAS, isHeaderish, sheetRecords, studentId, splitRecords, check, applyFixes, bytes, LIMITS, guessArea, findHeader, pickTextCol, idCols, AREAS, similarity, findDuplicates };
