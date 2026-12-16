@@ -205,13 +205,15 @@ const RULES = [
 ];
 
 // 영역 추정: 파일 이름, 시트 이름, 머리글에서
-const AREAS = ['공통', '자율', '동아리', '진로', '창체', '세특', '행발', '자유학기', '봉사', '독서', '수상'];
+const AREAS = ['공통', '자율', '동아리', '진로', '창체', '세특', '과목별 세특', '행발', '자유학기', '봉사', '독서', '수상'];
 
 // 영역별 바이트 한도 (0 = 검사 안 함). 화면에서 바꿀 수 있고, 바꾼 값은 브라우저에 저장됨.
 // 진로 1,500·행발 900은 2026학년도 축소 기준. 나머지는 2026 기재요령에서 꼭 확인하세요.
 // 자유학기는 한 학생의 주제선택끼리, 진로탐색끼리 각각 합쳐서 3000바이트 (totalLimitIssues)
 // 세특: 과목마다 900바이트지만 출력본은 여러 과목이 한 칸에 이어져 나와서 한도를 두지 않음 (0 = 한도 없음, 바이트 수만 보여 줌)
-const LIMITS = { 자율: 1500, 동아리: 1500, 진로: 1500, 창체: 1500, 세특: 0, 행발: 900, 자유학기: 3000 };
+const LIMITS = { 자율: 1500, 동아리: 1500, 진로: 1500, 창체: 1500, 세특: 0, '과목별 세특': 900, 행발: 900, 자유학기: 3000 };
+// 과목명이 따로 있는 세특(과목 세특 양식: 한 줄 = 한 학생의 한 과목)은 과목마다 900바이트
+const limitOf = r => r.area === '세특' && r.sub ? LIMITS['과목별 세특'] : LIMITS[r.area];
 const TOTAL_AREAS = ['자유학기'];
 function guessArea(s) {
   if (/세부능력|세특|과목/.test(s)) return '세특';
@@ -410,6 +412,7 @@ function studentId(r, { ban, num }) {
   let m;
   if (!v) return null;
   if ((m = v.match(/(\d+)\s*반\D*(\d+)/))) return `${+m[1]}-${+m[2]}`;                       // 3반 5번
+  if ((m = v.match(/^(\d+)\s*\/\s*(\d+)$/))) return `${+m[1]}-${+m[2]}`;                      // 반/번호 칸 '7/3'
   if ((m = v.match(/^\d+\s*[-./]\s*(\d+)\s*[-./]\s*(\d+)$/))) return `${+m[1]}-${+m[2]}`; // 1-3-5
   if (/^\d{5}$/.test(v)) return `${+v.slice(1, 3)}-${+v.slice(3)}`;                        // 학번 10305
   if (/^\d{4}$/.test(v)) return `${+v[1]}-${+v.slice(2)}`;                                  // 학번 1305
@@ -610,6 +613,8 @@ function sheetRecords(rows, hd, col, ids, area) {
     const vs = body.map(r => String(r[c] ?? '').trim()).filter(v => v && !/활동상황|^영역$/.test(v.replace(/\s/g, '')));
     return vs.length > 0 && vs.filter(v => AREA_RE.test(v) && v.length <= 15).length / vs.length >= 0.5;
   }) ?? -1;
+  // 과목명 칸 (과목 세특 양식): 한 줄이 한 과목 → 과목마다 따로
+  const subjCol = area === '세특' ? rows[hd].findIndex(c => /^(과목명?|교과명?|교과목)$/.test(String(c ?? '').replace(/\s/g, ''))) : -1;
   const areaOf = v => /진로/.test(v) ? '진로' : /동아리/.test(v) ? '동아리' : /봉사/.test(v) ? '봉사' : /자율|자치/.test(v) ? '자율' : null;
 
   let brk = false; // 쪽이 넘어감 (반복 제목 줄을 지나옴)
@@ -632,11 +637,13 @@ function sheetRecords(rows, hd, col, ids, area) {
     let rowArea = !av ? null : isFree ? '자유학기' : areaOf(av);
     let rowSub = isFree && av ? av.replace(/\s/g, '').replace(/활동$/, '') : undefined;
     if (rowSub && /^(영역|자유학기활동상황)$/.test(rowSub)) rowArea = rowSub = undefined;
+    const subj = subjCol >= 0 ? String(r[subjCol] ?? '').trim() : '';
+    if (subj) { rowArea = '세특'; rowSub = subj; }
     const sameStu = prev && (!id || id === prev.id) && (!name || !prev.name || name === prev.name);
     const sameArea = !rowArea || (prev && rowArea === prev.area && (rowSub ?? '') === (prev.sub ?? ''));
     // 같은 쪽에서 번호·영역이 또 적힌 줄은 새 항목 (동아리 2개, 주제선택 여러 개).
     // 쪽이 넘어간 바로 뒤에 같은 번호·영역이 다시 적힌 줄은 앞 글이 이어지는 것
-    const newItem = areaCol >= 0 && id && rowArea && !brk;
+    const newItem = (areaCol >= 0 || subjCol >= 0) && id && rowArea && !brk;
     if (sameStu && sameArea && !newItem) { // 이어지는 줄 (다음 쪽으로 넘어간 글 포함)
       if (text) brk = false;
       if (text) { prev.text += (/[.!?]$/.test(prev.text) || endSp || /^\s/.test(raw) ? ' ' : '') + text; endSp = /\s$/.test(raw); }
@@ -656,4 +663,4 @@ function sheetRecords(rows, hd, col, ids, area) {
     .sort((a, b) => a[0][0] - b[0][0] || a[0][1] - b[0][1] || a[1] - b[1]).map(x => x[2]);
 }
 
-if (typeof module !== 'undefined') module.exports = { makeSpeller, setSpeller, spellSuggest, spellMissing, totalLimitIssues, TOTAL_AREAS, isHeaderish, sheetRecords, studentId, splitRecords, check, applyFixes, bytes, LIMITS, guessArea, findHeader, pickTextCol, idCols, AREAS, similarity, findDuplicates };
+if (typeof module !== 'undefined') module.exports = { limitOf, makeSpeller, setSpeller, spellSuggest, spellMissing, totalLimitIssues, TOTAL_AREAS, isHeaderish, sheetRecords, studentId, splitRecords, check, applyFixes, bytes, LIMITS, guessArea, findHeader, pickTextCol, idCols, AREAS, similarity, findDuplicates };

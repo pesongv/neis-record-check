@@ -281,7 +281,7 @@ async function load(files) {
       if (/\.pdf$/i.test(f.name)) addText(f.name, await readPdf(f));
       else if (/\.(png|jpe?g|gif|bmp|heic|tiff?)$/i.test(f.name)) throw Object.assign(new Error('scan'), { userMsg: `${f.name}: 스캔·사진 파일은 글자를 잘못 읽는 일이 많아서 읽지 않아요. 나이스에서 엑셀이나 PDF로 저장해서 올려 주세요` });
       else {
-        const wb = XLSX.read(await f.arrayBuffer(), { type: 'array' });
+        const wb = XLSX.read(await f.arrayBuffer(), { type: 'array', raw: /\.csv$/i.test(f.name) }); // CSV는 글자 그대로 ('3/1'을 날짜로 바꾸지 않게)
         for (const name of wb.SheetNames)
           addSheet(`${f.name} · ${name}`, XLSX.utils.sheet_to_json(wb.Sheets[name], { header: 1, defval: '' }));
       }
@@ -379,7 +379,7 @@ function recsOf(sh) {
 // ---------- 그리기 ----------
 function render() {
   queueMicrotask(askSpell); // 다 그린 뒤, 처음 보는 낱말을 사전 일꾼에게
-  results = totalLimitIssues(sheets.flatMap(sh => recsOf(sh).map(r => ({ ...r, iss: check(r.text, r.area, TOTAL_AREAS.includes(r.area) ? 0 : LIMITS[r.area]) }))));
+  results = totalLimitIssues(sheets.flatMap(sh => recsOf(sh).map(r => ({ ...r, iss: check(r.text, r.area, TOTAL_AREAS.includes(r.area) ? 0 : limitOf(r)) }))));
   dup = findDuplicates(results, +$('#minSim').value);
   const err = results.reduce((n, r) => n + r.iss.filter(i => i.lv === 'error').length, 0);
   const warn = results.reduce((n, r) => n + r.iss.filter(i => i.lv === 'warn').length, 0);
@@ -432,7 +432,7 @@ function byArea(list) {
 
 function row(r, i) {
   const edited = edits.has(keyOf(r)), open = editing.has(keyOf(r));
-  let lim = LIMITS[r.area], b = bytes(r.text), over = lim && b > lim, tot = '';
+  let lim = limitOf(r), b = bytes(r.text), over = lim && b > lim, tot = '';
   if (TOTAL_AREAS.includes(r.area)) {
     const sum = results.filter(x => x.area === r.area && x.id === r.id && x.sub === r.sub).reduce((n, x) => n + bytes(x.text), 0);
     tot = ` · 합계 ${sum.toLocaleString()} / ${lim.toLocaleString()}`; over = sum > lim; lim = 0;
@@ -469,8 +469,8 @@ function fixedHtml(text, issues) {
 // 수정 후 글에 남은 지적 수 (고칠 때마다 다시 셈)
 function updateLeft(art) {
   const r = results[art.dataset.i], after = afterOf(r);
-  const iss = check(after, r.area), e = iss.filter(x => x.lv === 'error').length, w = iss.length - e;
-  const lim = LIMITS[r.area], b = bytes(after);
+  const iss = check(after, r.area, limitOf(r)), e = iss.filter(x => x.lv === 'error').length, w = iss.length - e;
+  const lim = limitOf(r), b = bytes(after);
   art.querySelector('.left').innerHTML = (e || w ? `남은 지적 <span style="color:var(--red)">🔴 ${e}</span> <span style="color:var(--yel)">🟡 ${w}</span>` : '<span style="color:var(--green)">✅ 남은 지적 없음</span>')
     + ` · ${b.toLocaleString()}${lim ? '/' + lim.toLocaleString() : ''}바이트`;
 }
@@ -536,7 +536,7 @@ function reportTable() {
   let fixedN = 0, leftN = 0;
   const cols = withText ? 5 : 3;
   const rows = byArea(list).map(([name, rs]) => `<tr><th colspan="${cols}" style="background:#eef1f6">📘 ${h(name)} (${rs.length}건)</th></tr>` + rs.map(r => {
-    const after = afterOf(r), left = check(after, r.area), mine = edits.has(keyOf(r));
+    const after = afterOf(r), left = check(after, r.area, limitOf(r)), mine = edits.has(keyOf(r));
     if (after !== r.text) fixedN++;
     leftN += left.length;
     const result = left.length
@@ -566,11 +566,11 @@ function diffHtml(a, b) {
 
 // ---------- 이벤트 ----------
 const toast = msg => { const t = $('#toast'); t.textContent = msg; t.classList.add('on'); setTimeout(() => t.classList.remove('on'), 1800); };
-Object.assign(LIMITS, JSON.parse(localStorage.getItem('limits3') || '{}')); // 한도가 바뀔 때마다 저장 이름도 바꿈 (세특 한도 없음)
+Object.assign(LIMITS, JSON.parse(localStorage.getItem('limits4') || '{}')); // 한도가 바뀔 때마다 저장 이름도 바꿈 (세특 한도 없음)
 $('#limits').innerHTML = AREAS.map(a => `<label>${a} <input type="number" min="0" step="100" data-area="${a}" value="${LIMITS[a] || 0}"></label>`).join('');
 $('#limits').addEventListener('change', e => {
   LIMITS[e.target.dataset.area] = Math.max(0, +e.target.value || 0);
-  localStorage.setItem('limits3', JSON.stringify(LIMITS));
+  localStorage.setItem('limits4', JSON.stringify(LIMITS));
   render();
 });
 $('#minSim').addEventListener('change', render);

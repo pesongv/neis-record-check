@@ -314,6 +314,20 @@ for (const x of ['실수 없이 해냄.', '말실수 없이 발표함.', '별수
 assert.strictEqual(applyFixes('알수 있음.', check('알수 있음.', '세특')), '알 수 있음.');
 assert.strictEqual(applyFixes('만들수 없음.', check('만들수 없음.', '세특')), '만들 수 없음.');
 
+// 과목 세특 양식 (학년도 | 학기 | 학년 | 반/번호 | 학생개인번호 | 성명 | 과목명 | 세부능력 및 특기사항): 한 줄 = 한 학생 한 과목, 과목마다 900바이트
+{
+  const rows = [['학년도', '학기', '학년', '반/번호', '학생개인번호', '성명', '과목명', '세부능력 및 특기사항'],
+    [2026, 1, 1, '3/1', '', '가짜하나', '체육', '기본 기술을 익힘.'], [2026, 1, 1, '3/1', '', '가짜하나', '음악', '합주에 참여함.'],
+    [2026, 1, 1, '3/2', '', '가짜둘', '체육', '가'.repeat(310) + '함.'], [2026, 1, 1, '3/3', '', '', '체육', '']];
+  const hd = findHeader(rows), head = rows[hd].map(String), ids = idCols(head, rows.slice(hd + 1));
+  const recs = sheetRecords(rows, hd, pickTextCol(rows, hd), ids, guessArea('과목 세특 ' + head.join(' ')));
+  assert.deepStrictEqual(recs.map(r => [r.id, r.area, r.sub, r.text.length]), [['3-1', '세특', '체육', 10], ['3-1', '세특', '음악', 8], ['3-2', '세특', '체육', 312]]);
+  const { limitOf } = require('./rules.js');
+  assert.strictEqual(limitOf(recs[2]), 900);
+  assert.ok(check(recs[2].text, '세특', limitOf(recs[2])).some(i => /바이트/.test(i.msg)), '과목별 900 넘김');
+  assert.strictEqual(limitOf({ area: '세특' }), 0, '과목 없는 세특 출력본은 한도 없음');
+}
+
 // 맞춤법 사전 (화면용 엔진을 node에서 브라우저인 척 실행)
 const zlib = require('zlib'), fsx = require('fs');
 global.window = global; global.document = { currentScript: null };
