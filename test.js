@@ -308,6 +308,12 @@ assert.ok(more('소중함을 느꼈음.').includes('소중함을 느끼고 점�
 // 세특은 바이트 한도 없음 (여러 과목이 한 칸에)
 assert.ok(!check('가'.repeat(2000) + '함.', '세특').some(i => /바이트|넘/.test(i.msg)), '세특 한도 없음');
 
+// '~수'로 끝나는 낱말은 붙여 씀
+for (const x of ['실수 없이 해냄.', '말실수 없이 발표함.', '별수 없이 따름.', '실수없이 해냄.'])
+  assert.ok(!check(x, '세특').some(i => /할 수 있음/.test(i.msg)), x);
+assert.strictEqual(applyFixes('알수 있음.', check('알수 있음.', '세특')), '알 수 있음.');
+assert.strictEqual(applyFixes('만들수 없음.', check('만들수 없음.', '세특')), '만들 수 없음.');
+
 // 맞춤법 사전 (화면용 엔진을 node에서 브라우저인 척 실행)
 const zlib = require('zlib'), fsx = require('fs');
 global.window = global; global.document = { currentScript: null };
