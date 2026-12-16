@@ -114,6 +114,8 @@
   table.rec .alts button { padding: 2px 8px; font-size: 12px; border-radius: 999px; background: #eef4ff; color: #3b5bdb; font-weight: 700; }
   table.rec .mini { display: flex; gap: 4px; margin-top: 6px; }
   table.rec .mini button { padding: 4px 8px; font-size: 12px; font-weight: 700; background: #eef1f6; color: #374151; border-radius: 6px; }
+  table.rec .mini button.done { background: var(--green); color: #fff; }
+  table.rec .badge { font-size: 12px; font-weight: 700; color: #3b5bdb; background: #eef4ff; border-radius: 999px; padding: 1px 8px; }
   table.rec .mini button.copy { margin: 0; background: #ebfbee; color: var(--green); }
   table.rec .b { font-size: 12px; color: var(--sub); white-space: nowrap; }
   table.rec .b.over { color: var(--red); font-weight: 700; }
@@ -381,21 +383,23 @@ function renderList() {
 }
 
 function row(r, i) {
-  const edited = edits.has(keyOf(r));
+  const edited = edits.has(keyOf(r)), open = editing.has(keyOf(r));
   const lim = LIMITS[r.area], b = bytes(r.text), over = lim && b > lim;
   return `<tr class="stu" data-i="${i}">
     <td class="who"><b>${h(r.id)}</b><span class="tag">${h(r.area)}${r.sub && r.sub !== r.area ? ' · ' + h(r.sub) : ''}</span></td>
     <td class="who">${$('#showNames').checked ? h(r.name || '') : ''}</td>
     <td class="txt">${marked(r.text, r.iss)}<div class="b${over ? ' over' : ''}">${b.toLocaleString()}${lim ? ' / ' + lim.toLocaleString() : ''} 바이트</div></td>
-    <td class="aft" data-act="edit">${edited ? `<textarea>${h(afterOf(r))}</textarea>` : fixedHtml(r.text, r.iss)}
+    <td class="aft">${open ? `<textarea>${h(afterOf(r))}</textarea>` : edited ? `<span class="badge">✏️ 직접 고침</span> ${h(afterOf(r))}` : fixedHtml(r.text, r.iss)}
       <div class="b left"></div>
-      <div class="mini"><button class="copy" data-act="copy">📋 복사</button>${edited ? '<button data-act="reset">↺ 자동 수정본으로</button>' : ''}</div></td>
+      <div class="mini">${open
+        ? '<button class="done" data-act="done">✅ 수정 완료</button><button data-act="reset">↺ 자동 수정본으로</button>'
+        : `<button class="copy" data-act="copy">📋 복사</button><button data-act="edit">✏️ ${edited ? '다시 고치기' : '직접 고치기'}</button>${edited ? '<button data-act="reset">↺ 자동 수정본으로</button>' : ''}`}</div></td>
     <td class="iss">${r.iss.length ? `<ul>${r.iss.map(x => `<li class="${x.lv}-t">${x.lv === 'error' ? '🔴' : '🟡'} <b>${h(r.text.slice(x.s, x.e).slice(0, 20))}${x.e - x.s > 20 ? '…' : ''}</b>${x.fix != null ? ` → <b class="ok-t">${h(x.fix) || '(지우기)'}</b>` : ''} <span style="color:var(--sub)">${h(x.msg)}</span>${x.alts ? `<div class="alts">추천: ${x.alts.map(a => `<button data-act="alt" data-from="${h(a.from)}" data-to="${h(a.to)}">${a.to.startsWith('에 ') ? '…' : ''}${h(a.to)}</button>`).join('')}</div>` : ''}</li>`).join('')}</ul>` : '<span class="ok-t">✅ 통과</span>'}</td>
   </tr>`;
 }
 
 // 수정 후 글: 선생님이 직접 고친 글이 있으면 그것, 없으면 자동 수정본
-const edits = new Map();
+const edits = new Map(), editing = new Set(); // editing: 지금 입력 칸이 열려 있는 기록
 const keyOf = r => `${r.id}|${r.area}|${r.sub || ''}|${r.text}`;
 const afterOf = r => edits.has(keyOf(r)) ? edits.get(keyOf(r)) : applyFixes(r.text, r.iss);
 
@@ -491,15 +495,20 @@ $('#tiles').addEventListener('click', e => {
 });
 $('#listView').addEventListener('click', e => {
   const art = e.target.closest('.stu');
-  const act = e.target.closest('button')?.dataset.act || (e.target.closest('td.aft') && !e.target.closest('textarea') && !edits.has(keyOf(results[art?.dataset.i])) ? 'edit' : null);
+  const act = e.target.closest('button')?.dataset.act || (e.target.closest('td.aft') && !editing.has(keyOf(results[art?.dataset.i])) ? 'edit' : null);
   if (!act || !art) return;
   const r = results[art.dataset.i];
-  if (act === 'edit') { edits.set(keyOf(r), applyFixes(r.text, r.iss)); render(); document.querySelector(`.stu[data-i="${art.dataset.i}"] textarea`)?.focus(); return; }
-  if (act === 'reset') { edits.delete(keyOf(r)); render(); return; }
+  if (act === 'edit') { if (!edits.has(keyOf(r))) edits.set(keyOf(r), applyFixes(r.text, r.iss)); editing.add(keyOf(r)); render(); document.querySelector(`.stu[data-i="${art.dataset.i}"] textarea`)?.focus(); return; }
+  if (act === 'reset') { edits.delete(keyOf(r)); editing.delete(keyOf(r)); render(); return; }
+  if (act === 'done') {
+    editing.delete(keyOf(r)); render();
+    if (curId && vkey) saveNow().then(() => toast(`${r.id} 수정 완료 · 저장소에 저장했어요`)); else toast(`${r.id} 수정 완료`);
+    return;
+  }
   if (act === 'alt') { // 추천 말로 바꾸기: 수정 후 글에서 문장 끝의 그 표현을 바꿈
     const { from, to } = e.target.closest('button').dataset, cur = afterOf(r);
     const m = [...cur.matchAll(new RegExp(from.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(?=\\s*(\\.|$))', 'g'))][0];
-    if (m) { edits.set(keyOf(r), cur.slice(0, m.index) + to + cur.slice(m.index + from.length)); render(); }
+    if (m) { edits.set(keyOf(r), cur.slice(0, m.index) + to + cur.slice(m.index + from.length)); editing.add(keyOf(r)); render(); }
     return;
   }
   if (act !== 'copy') return;
@@ -605,13 +614,13 @@ $('#vault').addEventListener('click', async e => {
   if (v === 'del' && confirm('이 파일을 저장소에서 지울까요? 되돌릴 수 없어요.')) { await dbDel(k); renderVault(); }
   if (v === 'open') {
     const it = await dec(await dbGet(k));
-    sheets = it.sheets; edits.clear(); it.edits.forEach(([a, b]) => edits.set(a, b));
+    sheets = it.sheets; edits.clear(); editing.clear(); it.edits.forEach(([a, b]) => edits.set(a, b));
     curId = k; $('#save').textContent = '✅ 자동 저장 중'; show();
   }
 });
 renderVault();
 
-$('#again').addEventListener('click', () => { curId = null; $('#save').textContent = '💾 저장'; renderVault(); sheets = []; edits.clear(); document.body.classList.remove('wide'); view = 'all'; $('#file').value = ''; $('#result').hidden = true; $('#start').hidden = false; $('#again').hidden = $('#print').hidden = $('#save').hidden = true; });
+$('#again').addEventListener('click', () => { curId = null; $('#save').textContent = '💾 저장'; renderVault(); sheets = []; edits.clear(); editing.clear(); document.body.classList.remove('wide'); view = 'all'; $('#file').value = ''; $('#result').hidden = true; $('#start').hidden = false; $('#again').hidden = $('#print').hidden = $('#save').hidden = true; });
 $('#demo').addEventListener('click', () => { DEMO.forEach(([t, rows]) => addSheet(t, rows)); show(); });
 $('#file').addEventListener('change', e => load(e.target.files));
 const drop = $('#drop');
