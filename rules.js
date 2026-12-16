@@ -105,7 +105,7 @@ const AREAS = ['공통', '자율', '동아리', '진로', '창체', '세특', '�
 
 // 영역별 바이트 한도 (0 = 검사 안 함). 화면에서 바꿀 수 있고, 바꾼 값은 브라우저에 저장됨.
 // 진로 1,500·행발 900은 2026학년도 축소 기준. 나머지는 2026 기재요령에서 꼭 확인하세요.
-// 자유학기는 한 학생의 주제선택·진로탐색 등을 합쳐서 3000바이트 (totalLimitIssues)
+// 자유학기는 한 학생의 주제선택끼리, 진로탐색끼리 각각 합쳐서 3000바이트 (totalLimitIssues)
 const LIMITS = { 자율: 1500, 동아리: 1500, 진로: 1500, 창체: 1500, 세특: 1500, 행발: 900, 자유학기: 3000 };
 const TOTAL_AREAS = ['자유학기'];
 function guessArea(s) {
@@ -425,16 +425,16 @@ function toNoun(w) {
   return null;
 }
 
-// 합산 한도: 같은 학생의 자유학기 기록을 합쳐서 넘치기 시작하는 곳부터 표시 (rs[i].iss에 추가)
+// 합산 한도: 같은 학생·같은 세부 영역(주제선택, 진로탐색)의 기록을 합쳐서 넘치기 시작하는 곳부터 표시 (rs[i].iss에 추가)
 function totalLimitIssues(rs) {
   for (const area of TOTAL_AREAS) {
     const lim = LIMITS[area], by = new Map();
     if (!lim) continue;
-    rs.filter(r => r.area === area).forEach(r => by.set(r.id, [...(by.get(r.id) || []), r]));
+    rs.filter(r => r.area === area).forEach(r => { const k = `${r.id}|${r.sub || ''}`; by.set(k, [...(by.get(k) || []), r]); });
     for (const group of by.values()) {
       const total = group.reduce((n, r) => n + bytes(r.text), 0);
       if (total <= lim) continue;
-      const msg = `${area} 합계 바이트 초과: ${total.toLocaleString()}/${lim.toLocaleString()}, ${(total - lim).toLocaleString()}바이트 줄여야 해요 (표시된 부분부터 넘침)`;
+      const msg = `${group[0].sub || area} 합계 바이트 초과: ${total.toLocaleString()}/${lim.toLocaleString()}, ${(total - lim).toLocaleString()}바이트 줄여야 해요 (표시된 부분부터 넘침)`;
       let n = 0;
       for (const r of group) {
         let i = 0;

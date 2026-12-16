@@ -241,8 +241,8 @@ assert.deepStrictEqual(sheetRecords(fr, fh, fc, idCols(fr[fh], fr.slice(fh + 1))
 
 // 자유학기 합계 3000바이트: 1500씩 두 개(합 3000)는 통과, 넘치면 넘친 곳부터
 const half = '가'.repeat(499) + '.';   // 1498 바이트
-const ok2 = totalLimitIssues([{ id: '1-1', area: '자유학기', text: half, iss: [] }, { id: '1-1', area: '자유학기', text: half, iss: [] }]);
-assert.ok(ok2.every(r => !r.iss.length));
-const big = totalLimitIssues([{ id: '1-1', area: '자유학기', text: half + half, iss: [] }, { id: '1-1', area: '자유학기', text: '나나나.', iss: [] }]);
+const ok2 = totalLimitIssues([{ id: '1-1', area: '자유학기', sub: '주제선택', text: half + half, iss: [] }, { id: '1-1', area: '자유학기', sub: '진로탐색', text: half + half, iss: [] }]);
+assert.ok(ok2.every(r => !r.iss.length)); // 주제선택 2996, 진로탐색 2996: 따로 세서 통과
+const big = totalLimitIssues([{ id: '1-1', area: '자유학기', sub: '주제선택', text: half + half, iss: [] }, { id: '1-1', area: '자유학기', sub: '주제선택', text: '나나나.', iss: [] }]);
 assert.strictEqual(big[0].iss.length, 0); assert.strictEqual(big[1].iss[0].s, 1);
 console.log('모든 점검 통과');
