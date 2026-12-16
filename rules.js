@@ -195,32 +195,38 @@ const jong = ch => { const c = ch.charCodeAt(0) - 0xAC00; return c >= 0 && c < 1
 // 한국어 맞춤법 사전 (hunspell-dict-ko): 사전에 없는 낱말 → 🟡 + 추천
 // ponytail: 화면 쪽 한 줄에서 처리 (낱말마다 결과를 기억해서 두 번째부터는 바로)
 let speller = null, myWords = new Set();
-function makeSpeller(Mod, aff, dic) { // Mod: 준비된 hunspell 엔진, aff·dic: 사전 파일 바이트
+function makeSpeller(Mod, aff, dic) { // Mod: 준비된 hunspell 엔진, aff·dic: 사전 파일 바이트 → '사전에 있는 말인가' 함수
   Mod.FS.writeFile('/ko.aff', aff); Mod.FS.writeFile('/ko.dic', dic);
   const str = t => Mod.allocateUTF8(t), ptr = Mod.cwrap('Hunspell_create', 'number', ['number', 'number'])(str('/ko.aff'), str('/ko.dic'));
   const spell = Mod.cwrap('Hunspell_spell', 'number', ['number', 'number']);
-  const suggest = Mod.cwrap('Hunspell_suggest', 'number', ['number', 'number', 'number']);
-  const freeList = Mod.cwrap('Hunspell_free_list', null, ['number', 'number', 'number']);
-  const memo = new Map();
-  return w => {
-    if (memo.has(w)) return memo.get(w);
-    const wp = str(w.normalize()); let res = null;
-    if (!spell(ptr, wp)) {
-      const lp = Mod._malloc(4), n = suggest(ptr, lp, wp), arr = Mod.getValue(lp, '*');
-      res = Array.from({ length: n }, (_, i) => Mod.UTF8ToString(Mod.getValue(arr + i * 4, '*')));
-      freeList(ptr, lp, n); Mod._free(lp);
+  return w => { const wp = str(w.normalize()), ok = !!spell(ptr, wp); Mod._free(wp); return ok; };
+}
+// 사전에 없는 말 → 자모 하나만 바꿔서 사전에 있는 말이 되면 그게 추천 (참어함 → 참여함). 엔진의 추천 기능은 느려서(낱말당 최대 0.5초) 안 씀
+const spellMemo = new Map();
+function spellSug(w) {
+  if (spellMemo.has(w)) return spellMemo.get(w);
+  let res = null;
+  const cs = [...w];
+  if (!speller(w) && cs.length <= 10) {
+    // 붙여 쓴 합성어(스포츠클럽, 자기주도적으로)는 넘김: 두 낱말로 나눠서 둘 다 사전에 있으면
+    const compound = cs.some((_, i) => i > 0 && speller(cs.slice(0, i).join('')) && speller(cs.slice(i).join('')));
+    if (!compound) {
+      const set = new Set();
+      cs.forEach((c, i) => {
+        const k = c.charCodeAt(0) - 0xAC00; if (k < 0 || k > 11171) return;
+        const L = k / 588 | 0, V = (k / 28 | 0) % 21, T = k % 28;
+        const vars = [];
+        for (let x = 0; x < 19; x++) if (x !== L) vars.push((x * 21 + V) * 28 + T);
+        for (let x = 0; x < 21; x++) if (x !== V) vars.push((L * 21 + x) * 28 + T);
+        for (let x = 0; x < 28; x++) if (x !== T) vars.push((L * 21 + V) * 28 + x);
+        for (const v of vars) { const cand = cs.slice(0, i).join('') + String.fromCharCode(0xAC00 + v) + cs.slice(i + 1).join(''); if (speller(cand)) set.add(cand); }
+      });
+      res = [...set].slice(0, 3);
     }
-    Mod._free(wp); memo.set(w, res); return res;
-  };
+  }
+  spellMemo.set(w, res); return res;
 }
-// 글자를 초성·중성·종성으로 나눠 몇 개가 다른지 (참어함 ↔ 참여함 = 1)
-const jamo = w => [...w].flatMap(c => { const k = c.charCodeAt(0) - 0xAC00; return k < 0 || k > 11171 ? [c] : [k / 588 | 0, 100 + (k / 28 | 0) % 21, 200 + k % 28]; });
-function jamoDist(a, b) {
-  a = jamo(a); b = jamo(b); let p = b.map((_, j) => j + 1); p.unshift(0);
-  for (let i = 1; i <= a.length; i++) { const c = [i]; for (let j = 1; j <= b.length; j++) c[j] = Math.min(p[j] + 1, c[j - 1] + 1, p[j - 1] + (a[i - 1] !== b[j - 1])); p = c; }
-  return p[b.length];
-}
-const setSpeller = (fn, words = []) => { speller = fn; myWords = new Set(words); };
+const setSpeller = (fn, words = []) => { if (fn !== speller) spellMemo.clear(); speller = fn; myWords = new Set(words); };
 
 function check(text, area = '공통', limit = LIMITS[area] || 0) {
   const out = [];
@@ -257,9 +263,7 @@ function check(text, area = '공통', limit = LIMITS[area] || 0) {
   if (speller) each(/[가-힣]{2,}/g, (m, s, e) => {
     if (myWords.has(m[0]) || out.some(o => o.s < e && o.e > s)) return; // 내 사전·이미 지적한 곳
     // 띄어쓰기만 다른 추천(스포츠클럽 → 스포츠 클럽)이나 추천이 없는 말(고유명사 등)은 넘김: 진짜 오타만
-    const all = speller(m[0]) || [];
-    if (all.some(x => x.replace(/ /g, '') === m[0])) return; // 붙여 쓴 합성어
-    const sug = all.filter(x => jamoDist(x, m[0]) <= 1).slice(0, 3); // 자모 하나만 다른 추천 = 오타 (외래어·전문어에 엉뚱한 추천 막기)
+    const sug = spellSug(m[0]) || []; // 추천이 없는 말(외래어·고유명사 등)은 넘김: 자모 하나 차이 진짜 오타만
     if (sug.length) { add(s, e, 'warn', '사전에 없는 말이에요. 오타인지 확인 (맞으면 ✔ 맞는 말)'); Object.assign(out.at(-1), { alts: sug.map(to => ({ from: m[0], to })), word: m[0] }); }
   });
 

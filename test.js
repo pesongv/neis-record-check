@@ -285,9 +285,14 @@ global.window = global; global.document = { currentScript: null };
 const HM = require('./lib/spell/hunspell.js')({ onRuntimeInitialized() {
   const R = require('./rules.js'), gz = f => zlib.gunzipSync(fsx.readFileSync(f));
   R.setSpeller(R.makeSpeller(HM, gz('lib/spell/ko.aff.gz'), gz('lib/spell/ko.dic.gz')));
-  const sp = x => R.check(x, '세특').filter(i => i.word).map(i => i.word + '→' + i.alts[0].to);
-  assert.deepStrictEqual(sp('체육 시간에 참어함.'), ['참어함→참여함']);
-  assert.deepStrictEqual(sp('리더쉽을 발휘하여 목표를 달셩함.'), ['리더쉽을→리더십을', '달셩함→달성함']);
+  const sp = x => R.check(x, '세특').filter(i => i.word).map(i => i.word);
+  const has = (x, w, to) => assert.ok(R.check(x, '세특').some(i => i.word === w && i.alts.some(a => a.to === to)), `${w} → ${to}`);
+  has('체육 시간에 참어함.', '참어함', '참여함');
+  has('리더쉽을 발휘하여 목표를 달셩함.', '리더쉽을', '리더십을'); has('리더쉽을 발휘하여 목표를 달셩함.', '달셩함', '달성함');
+  has('발표를 잘 햇음.', '햇음', '했음'); has('꾸쥰히 연습함.', '꾸쥰히', '꾸준히');
+  // 속도: 25명 분량(약 1만 5천 자)도 1초 안에
+  const big = '배드민턴 단원에서 기본 기술을 꾸준히 연습하며 학급자치회의에서 의견을 제시함. '.repeat(400), t0 = Date.now();
+  R.check(big, '세특'); assert.ok(Date.now() - t0 < 1000, '사전 점검이 너무 느려요');
   for (const x of ['모둠원과 협력하여 작품을 완성함.', '자기주도적으로 학습함.', '스포츠클럽 활동에서 주장을 맡음.', '하이클리어와 드롭샷의 차이를 이해함.',
     '레이업슛 동작을 분석함.', '심폐소생술 실습을 성실히 수행함.', '스포츠 마케터에 관심을 보임.', '플라잉디스크 던지기를 익힘.'])
     assert.deepStrictEqual(sp(x), [], x);
