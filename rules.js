@@ -270,7 +270,14 @@ function findDuplicates(recs, minSim = 0.6) {
     const a = recs[i], b = recs[j];
     if (a.id === b.id || a.area !== b.area || norm(a.text).length < 30 || norm(b.text).length < 30) continue;
     const sim = similarity(a.text, b.text);
-    if (sim >= minSim) pairs.push({ a, b, sim });
+    if (sim < minSim) continue;
+    // 겹치는 문장 짝 (화면에서 형광펜으로 표시)
+    const sb = sentences(b.text);
+    const same = sentences(a.text).flatMap(x => {
+      const best = sb.map(y => [y, similarity(x, y)]).sort((p, q) => q[1] - p[1])[0];
+      return best && best[1] >= minSim ? [[x, best[0]]] : [];
+    });
+    pairs.push({ a, b, sim, same });
   }
   pairs.sort((x, y) => y.sim - x.sim);
 
@@ -284,7 +291,7 @@ function findDuplicates(recs, minSim = 0.6) {
 
   // 2. 여러 학생에게 똑같이 쓴 문장
   const shared = [...seen.values()]
-    .map(e => ({ text: e.text, ids: [...new Set(e.uses.map(u => u.id))] }))
+    .map(e => ({ text: e.text, ids: [...new Set(e.uses.map(u => u.id))], uses: e.uses }))
     .filter(e => e.ids.length >= 2)
     .sort((x, y) => y.ids.length - x.ids.length);
 

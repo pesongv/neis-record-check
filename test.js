@@ -202,4 +202,9 @@ assert.deepStrictEqual(check('방과후 활동에 성실히 참여함.', '세특
 assert.deepStrictEqual(check('배움을 실천함. 이해한 내용을 발표함.', '세특'), []);
 const vw = check('협동의 중요성을 배움. 원리를 이해함.', '세특');
 assert.deepStrictEqual(vw.map(i => i.alts[0]), ['익혀 활용함', '설명함']);
+
+// 중복: 겹치는 문장 짝
+const dd = findDuplicates([{ id: '1-1', area: '세특', text: '배드민턴 기본 기술을 꾸준히 연습하며 실력을 키움. 경기 규칙을 잘 지키고 친구를 배려함.' },
+  { id: '1-2', area: '세특', text: '배드민턴 기본 기술을 꾸준히 연습하며 실력을 키움. 경기 규칙을 잘 지키고 친구를 배려함.' }]);
+assert.strictEqual(dd.pairs[0].same.length, 2);
 console.log('모든 점검 통과');

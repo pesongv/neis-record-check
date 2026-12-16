@@ -48,6 +48,8 @@
   dialog { border: 0; border-radius: 16px; padding: 22px; width: min(380px, 90vw); }
   dialog h3 { margin: 0 0 6px; }
   dialog input { display: block; width: 100%; margin: 8px 0; }
+  dialog input[hidden] { display: none; }
+  mark.dupm { background: #fff3a3; padding: 1px 0; }
   dialog .row { display: flex; gap: 8px; justify-content: flex-end; }
 
   /* 결과 화면 */
@@ -432,14 +434,27 @@ const areaCount = as => Object.entries(as.reduce((m, a) => (m[a] = (m[a] || 0) +
 function renderDup() {
   const { pairs, shared, inner } = dup;
   const none = '<div class="empty">찾은 것이 없어요 ✅</div>';
-  return `<p class="hint">글자가 많이 겹치는 기록을 찾아요. 단어는 다르고 뜻만 같은 문장은 찾지 못해요.</p>
+  const names = {}; results.forEach(r => { if (r.name) names[r.id] = r.name; });
+  const who = id => `<b>${h(id)}</b>${$('#showNames').checked && names[id] ? ' ' + h(names[id]) : ''}`;
+  // 겹치는 문장에 형광펜
+  const hl = (text, list) => {
+    let out = '', i = 0;
+    const spots = list.map(x => [text.indexOf(x), x]).filter(([p]) => p >= 0).sort((p, q) => p[0] - q[0]);
+    for (const [p, x] of spots) if (p >= i) { out += h(text.slice(i, p)) + `<mark class="dupm">${h(x)}</mark>`; i = p + x.length; }
+    return out + h(text.slice(i));
+  };
+  return `<p class="hint">글자가 많이 겹치는 기록을 찾아요. <mark class="dupm">형광펜</mark>이 겹치는 문장이에요. 단어는 다르고 뜻만 같은 문장은 찾지 못해요.</p>
     <div class="dupsec"><h3>① 두 학생의 글이 비슷해요 (${pairs.length}쌍)</h3>
-    ${pairs.map(p => `<article class="stu"><div class="stu-head"><span class="pct">${Math.round(p.sim * 1000) / 10}%</span> 겹침 <span class="tag">${h(p.a.area)}</span></div>
-      <div class="pair"><div><span class="who">${h(p.a.id)}</span><p class="text">${h(p.a.text)}</p></div><div><span class="who">${h(p.b.id)}</span><p class="text">${h(p.b.text)}</p></div></div></article>`).join('') || none}</div>
+    ${pairs.map(p => `<article class="stu"><div class="stu-head">${who(p.a.id)} ↔ ${who(p.b.id)} <span class="tag">${h(p.a.area)}</span>
+        <span class="pct">${Math.round(p.sim * 100)}% 비슷</span> · 겹치는 문장 ${p.same.length}개</div>
+      <div class="pair"><div><span class="who">${who(p.a.id)}</span><p class="text">${hl(p.a.text, p.same.map(x => x[0]))}</p></div>
+        <div><span class="who">${who(p.b.id)}</span><p class="text">${hl(p.b.text, p.same.map(x => x[1]))}</p></div></div></article>`).join('') || none}</div>
     <div class="dupsec"><h3>② 여러 학생에게 같은 문장을 썼어요 (${shared.length}개)</h3>
-    ${shared.map(e => `<article class="stu"><div class="stu-head"><span class="pct">${e.ids.length}명</span><span class="who">${h(e.ids.join(', '))}</span></div><p class="text">${h(e.text)}</p></article>`).join('') || none}</div>
+    ${shared.map(e => `<article class="stu"><p class="text"><mark class="dupm">${h(e.text)}</mark></p>
+      <div class="hint">${e.ids.length}명이 같은 문장: ${[...new Map(e.uses.map(u => [u.id + u.area, u])).values()].map(u => `${who(u.id)} <span class="tag">${h(u.area)}</span>`).join(' · ')}</div></article>`).join('') || none}</div>
     <div class="dupsec"><h3>③ 한 학생에게 같은 문장이 반복돼요 (${inner.length}개)</h3>
-    ${inner.map(e => `<article class="stu"><div class="stu-head"><span class="who">${h(e.id)}</span><span class="tag">${h(areaCount(e.areas))}</span></div><p class="text">${h(e.text)}</p></article>`).join('') || none}</div>`;
+    ${inner.map(e => `<article class="stu"><p class="text"><mark class="dupm">${h(e.text)}</mark></p>
+      <div class="hint">${who(e.id)} — ${h(areaCount(e.areas))}에 같은 문장이 있어요</div></article>`).join('') || none}</div>`;
 }
 
 // ---------- 보고서 인쇄 ----------
