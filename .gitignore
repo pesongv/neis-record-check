@@ -4,6 +4,10 @@
 *.csv
 *.pdf
 *.hwp
+*.numbers
+*.ods
+*.hwpx
+*.docx
 !예시_가상데이터.xlsx
 .DS_Store
 

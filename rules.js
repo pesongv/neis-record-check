@@ -432,18 +432,19 @@ function sheetRecords(rows, hd, col, ids, area) {
   rows.forEach(r => r.forEach(c => { const m = String(c).match(/(\d)\s*학년\s*(\d+)\s*반/); if (m && +m[2]) cls[m[2]] = (cls[m[2]] || 0) + 1; }));
   const classNo = Object.entries(cls).sort((x, y) => y[1] - x[1])[0]?.[0];
   // 영역 칸: '자율·자치활동', '동아리활동', '진로활동'이 적힌 칸 (줄마다 영역이 다른 창체 출력본)
-  const AREA_RE = /자율|자치|동아리|진로|봉사/;
+  const AREA_RE = /자율|자치|동아리|진로|봉사|주제선택|예술|체육/, isFree = area === '자유학기';
   const areaCol = rows[0].map((_, c) => c).find(c => {
     if (c === col) return false;
-    const vs = body.map(r => String(r[c] ?? '').trim()).filter(Boolean);
+    const vs = body.map(r => String(r[c] ?? '').trim()).filter(v => v && !/활동상황|^영역$/.test(v.replace(/\s/g, '')));
     return vs.length > 0 && vs.filter(v => AREA_RE.test(v) && v.length <= 15).length / vs.length >= 0.5;
   }) ?? -1;
   const areaOf = v => /진로/.test(v) ? '진로' : /동아리/.test(v) ? '동아리' : /봉사/.test(v) ? '봉사' : /자율|자치/.test(v) ? '자율' : null;
 
+  let brk = false; // 쪽이 넘어감 (반복 제목 줄을 지나옴)
   body.forEach((r, n) => {
     let text = String(r[col] ?? '').replace(/_x000D_/g, '').replace(/\r\n?/g, '\n').trim(); // 칸 안 줄바꿈은 그대로
-    if (r.map(norm).join('|') === headKey || (norm(r[col]) && norm(r[col]) === norm(rows[hd][col]))) return; // 반복 제목 줄
-    if (/^(번호|번|학번|출석번호)$/.test(norm(r[ids.num])) || /^(성명|이름)$/.test(norm(r[ids.name]))) return; // 모양이 조금 다른 제목 줄
+    if (r.map(norm).join('|') === headKey || (norm(r[col]) && norm(r[col]) === norm(rows[hd][col]))) return brk = true; // 반복 제목 줄
+    if (/^(번호|번|학번|출석번호)$/.test(norm(r[ids.num])) || /^(성명|이름)$/.test(norm(r[ids.name]))) return brk = true; // 모양이 조금 다른 제목 줄
     if (text && !/[가-힣]/.test(text)) return;                       // 쪽 번호('1 / 12') 같은 줄
     if (/^[※*]/.test(text)) return;                                  // '※ 안내' 줄
     if (isHeaderish(text)) text = '';                                // '희망분야' 같은 칸 이름: 글은 아니지만 학생·영역 시작은 맞음
@@ -452,16 +453,26 @@ function sheetRecords(rows, hd, col, ids, area) {
     if (id && classNo && ids.ban < 0 && /^\d+번$/.test(id)) id = `${classNo}-${parseInt(id)}`;
     const name = ids.name >= 0 ? String(r[ids.name] ?? '').trim() : '';
     const prev = recs[recs.length - 1];
-    const rowArea = areaCol >= 0 ? areaOf(String(r[areaCol] ?? '')) : null;
+    // 영역 칸: 창체는 자율·동아리·진로, 자유학기는 '자유학기' 안에서 주제선택·진로탐색 등으로 나눔
+    const av = areaCol >= 0 ? String(r[areaCol] ?? '').trim() : '';
+    let rowArea = !av ? null : isFree ? '자유학기' : areaOf(av);
+    let rowSub = isFree && av ? av.replace(/\s/g, '').replace(/활동$/, '') : undefined;
+    if (rowSub && /^(영역|자유학기활동상황)$/.test(rowSub)) rowArea = rowSub = undefined;
     const sameStu = prev && (!id || id === prev.id) && (!name || !prev.name || name === prev.name);
-    const sameArea = !rowArea || (prev && rowArea === prev.area);
-    if (sameStu && sameArea) { // 이어지는 줄 (다음 쪽으로 넘어간 글 포함)
+    const sameArea = !rowArea || (prev && rowArea === prev.area && (rowSub ?? '') === (prev.sub ?? ''));
+    // 같은 쪽에서 번호·영역이 또 적힌 줄은 새 항목 (동아리 2개, 주제선택 여러 개).
+    // 쪽이 넘어간 바로 뒤에 같은 번호·영역이 다시 적힌 줄은 앞 글이 이어지는 것
+    const newItem = areaCol >= 0 && id && rowArea && !brk;
+    if (sameStu && sameArea && !newItem) { // 이어지는 줄 (다음 쪽으로 넘어간 글 포함)
+      if (text) brk = false;
       if (text) prev.text += (/[.!?]$/.test(prev.text) ? ' ' : '') + text;
       if (name && !prev.name) prev.name = name;
       return;
     }
     if (!text && !id) return;
-    recs.push({ id: id || (prev && sameStu ? prev.id : `엑셀 ${hd + n + 2}번째 줄`), name: name || (sameStu ? prev.name : ''), area: rowArea || area, text });
+    if (!rowArea && areaCol >= 0 && prev) { rowArea = prev.area; rowSub = prev.sub; } // 영역 칸이 빈 줄은 위 영역
+    brk = false;
+    recs.push({ id: id || (prev && sameStu ? prev.id : `엑셀 ${hd + n + 2}번째 줄`), name: name || (sameStu ? prev.name : ''), area: rowArea || area, ...(rowSub && { sub: rowSub }), text });
   });
   // 번호 순서대로 (반 → 번호). 번호를 못 찾은 줄은 뒤로.
   const key = id => { const m = String(id).match(/^(\d+)-(\d+)$/) || String(id).match(/^()(\d+)번$/); return m ? [+m[1] || 0, +m[2]] : [1e9, 0]; };
