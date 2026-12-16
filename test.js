@@ -209,4 +209,8 @@ assert.strictEqual(check('진로에 대해 알게 됨.', '세특')[0].alts[0].to
 const dd = findDuplicates([{ id: '1-1', area: '세특', text: '배드민턴 기본 기술을 꾸준히 연습하며 실력을 키움. 경기 규칙을 잘 지키고 친구를 배려함.' },
   { id: '1-2', area: '세특', text: '배드민턴 기본 기술을 꾸준히 연습하며 실력을 키움. 경기 규칙을 잘 지키고 친구를 배려함.' }]);
 assert.strictEqual(dd.pairs[0].same.length, 2);
+
+// 칸 안 줄바꿈 유지
+const nl = [['번호', '내용'], [1, '첫째 줄 내용임.\r\n둘째 줄 내용임.']];
+assert.strictEqual(sheetRecords(nl, 0, 1, idCols(nl[0], nl.slice(1)), '세특')[0].text, '첫째 줄 내용임.\n둘째 줄 내용임.');
 console.log('모든 점검 통과');

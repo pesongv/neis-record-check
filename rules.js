@@ -441,7 +441,7 @@ function sheetRecords(rows, hd, col, ids, area) {
   const areaOf = v => /진로/.test(v) ? '진로' : /동아리/.test(v) ? '동아리' : /봉사/.test(v) ? '봉사' : /자율|자치/.test(v) ? '자율' : null;
 
   body.forEach((r, n) => {
-    let text = String(r[col] ?? '').trim();
+    let text = String(r[col] ?? '').replace(/_x000D_/g, '').replace(/\r\n?/g, '\n').trim(); // 칸 안 줄바꿈은 그대로
     if (r.map(norm).join('|') === headKey || (norm(r[col]) && norm(r[col]) === norm(rows[hd][col]))) return; // 반복 제목 줄
     if (/^(번호|번|학번|출석번호)$/.test(norm(r[ids.num])) || /^(성명|이름)$/.test(norm(r[ids.name]))) return; // 모양이 조금 다른 제목 줄
     if (text && !/[가-힣]/.test(text)) return;                       // 쪽 번호('1 / 12') 같은 줄
