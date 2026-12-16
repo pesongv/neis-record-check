@@ -1,6 +1,6 @@
 // 실행: node test.js  (규칙을 고친 뒤 깨진 게 없는지 확인)
 const assert = require('assert');
-const { isHeaderish, sheetRecords, studentId, idCols, splitRecords, check, applyFixes, bytes, LIMITS, findHeader, pickTextCol, guessArea, similarity, findDuplicates } = require('./rules.js');
+const { totalLimitIssues, isHeaderish, sheetRecords, studentId, idCols, splitRecords, check, applyFixes, bytes, LIMITS, findHeader, pickTextCol, guessArea, similarity, findDuplicates } = require('./rules.js');
 const msgs = (t, a) => check(t, a).map(i => `${i.lv}:${t.slice(i.s, i.e)}`);
 
 assert.deepStrictEqual(msgs('발표 활동에 적극적으로 참여함. 협력하는 모습을 보임.'), []);
@@ -238,4 +238,11 @@ assert.deepStrictEqual(sheetRecords(fr, fh, fc, idCols(fr[fh], fr.slice(fh + 1))
   '7-1|가상갑|자유학기|진로탐색|직업 체험에서 질문을 꾸준히이어 감.',
   '7-2|가상을|자유학기|주제선택|미술 수업에서 협동 작품을 만듦.',
   '7-3|가상병|자유학기|주제선택|연극 수업에서 무대를 꾸밈.']);
+
+// 자유학기 합계 3000바이트: 1500씩 두 개(합 3000)는 통과, 넘치면 넘친 곳부터
+const half = '가'.repeat(499) + '.';   // 1498 바이트
+const ok2 = totalLimitIssues([{ id: '1-1', area: '자유학기', text: half, iss: [] }, { id: '1-1', area: '자유학기', text: half, iss: [] }]);
+assert.ok(ok2.every(r => !r.iss.length));
+const big = totalLimitIssues([{ id: '1-1', area: '자유학기', text: half + half, iss: [] }, { id: '1-1', area: '자유학기', text: '나나나.', iss: [] }]);
+assert.strictEqual(big[0].iss.length, 0); assert.strictEqual(big[1].iss[0].s, 1);
 console.log('모든 점검 통과');

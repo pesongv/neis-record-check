@@ -357,7 +357,7 @@ function recsOf(sh) {
 
 // ---------- 그리기 ----------
 function render() {
-  results = sheets.flatMap(sh => recsOf(sh).map(r => ({ ...r, iss: check(r.text, r.area) })));
+  results = totalLimitIssues(sheets.flatMap(sh => recsOf(sh).map(r => ({ ...r, iss: check(r.text, r.area, TOTAL_AREAS.includes(r.area) ? 0 : LIMITS[r.area]) }))));
   dup = findDuplicates(results, +$('#minSim').value);
   const err = results.reduce((n, r) => n + r.iss.filter(i => i.lv === 'error').length, 0);
   const warn = results.reduce((n, r) => n + r.iss.filter(i => i.lv === 'warn').length, 0);
@@ -392,11 +392,15 @@ function renderList() {
 
 function row(r, i) {
   const edited = edits.has(keyOf(r)), open = editing.has(keyOf(r));
-  const lim = LIMITS[r.area], b = bytes(r.text), over = lim && b > lim;
+  let lim = LIMITS[r.area], b = bytes(r.text), over = lim && b > lim, tot = '';
+  if (TOTAL_AREAS.includes(r.area)) {
+    const sum = results.filter(x => x.area === r.area && x.id === r.id).reduce((n, x) => n + bytes(x.text), 0);
+    tot = ` · 합계 ${sum.toLocaleString()} / ${lim.toLocaleString()}`; over = sum > lim; lim = 0;
+  }
   return `<tr class="stu" data-i="${i}">
     <td class="who"><b>${h(r.id)}</b><span class="tag">${h(r.area)}${r.sub && r.sub !== r.area ? ' · ' + h(r.sub) : ''}</span></td>
     <td class="who">${$('#showNames').checked ? h(r.name || '') : ''}</td>
-    <td class="txt"><div class="body">${marked(r.text, r.iss)}</div><div class="b${over ? ' over' : ''}">${b.toLocaleString()}${lim ? ' / ' + lim.toLocaleString() : ''} 바이트</div></td>
+    <td class="txt"><div class="body">${marked(r.text, r.iss)}</div><div class="b${over ? ' over' : ''}">${b.toLocaleString()}${lim ? ' / ' + lim.toLocaleString() : ''} 바이트${tot}</div></td>
     <td class="aft">${open ? `<textarea>${h(afterOf(r))}</textarea>` : edited ? `<span class="badge">✏️ 직접 고침</span><div class="body">${h(afterOf(r))}</div>` : `<div class="body">${fixedHtml(r.text, r.iss)}</div>`}
       <div class="b left"></div>
       <div class="mini">${open
@@ -521,11 +525,11 @@ function diffHtml(a, b) {
 
 // ---------- 이벤트 ----------
 const toast = msg => { const t = $('#toast'); t.textContent = msg; t.classList.add('on'); setTimeout(() => t.classList.remove('on'), 1800); };
-Object.assign(LIMITS, JSON.parse(localStorage.getItem('limits') || '{}'));
+Object.assign(LIMITS, JSON.parse(localStorage.getItem('limits2') || '{}')); // 자유학기 3000으로 바뀌어서 저장 이름도 바꿈
 $('#limits').innerHTML = AREAS.map(a => `<label>${a} <input type="number" min="0" step="100" data-area="${a}" value="${LIMITS[a] || 0}"></label>`).join('');
 $('#limits').addEventListener('change', e => {
   LIMITS[e.target.dataset.area] = Math.max(0, +e.target.value || 0);
-  localStorage.setItem('limits', JSON.stringify(LIMITS));
+  localStorage.setItem('limits2', JSON.stringify(LIMITS));
   render();
 });
 $('#minSim').addEventListener('change', render);

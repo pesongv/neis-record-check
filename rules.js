@@ -105,7 +105,9 @@ const AREAS = ['공통', '자율', '동아리', '진로', '창체', '세특', '�
 
 // 영역별 바이트 한도 (0 = 검사 안 함). 화면에서 바꿀 수 있고, 바꾼 값은 브라우저에 저장됨.
 // 진로 1,500·행발 900은 2026학년도 축소 기준. 나머지는 2026 기재요령에서 꼭 확인하세요.
-const LIMITS = { 자율: 1500, 동아리: 1500, 진로: 1500, 창체: 1500, 세특: 1500, 행발: 900, 자유학기: 1500 };
+// 자유학기는 한 학생의 주제선택·진로탐색 등을 합쳐서 3000바이트 (totalLimitIssues)
+const LIMITS = { 자율: 1500, 동아리: 1500, 진로: 1500, 창체: 1500, 세특: 1500, 행발: 900, 자유학기: 3000 };
+const TOTAL_AREAS = ['자유학기'];
 function guessArea(s) {
   if (/세부능력|세특|과목/.test(s)) return '세특';
   if (/행동|행발|종합의견/.test(s)) return '행발';
@@ -423,6 +425,27 @@ function toNoun(w) {
   return null;
 }
 
+// 합산 한도: 같은 학생의 자유학기 기록을 합쳐서 넘치기 시작하는 곳부터 표시 (rs[i].iss에 추가)
+function totalLimitIssues(rs) {
+  for (const area of TOTAL_AREAS) {
+    const lim = LIMITS[area], by = new Map();
+    if (!lim) continue;
+    rs.filter(r => r.area === area).forEach(r => by.set(r.id, [...(by.get(r.id) || []), r]));
+    for (const group of by.values()) {
+      const total = group.reduce((n, r) => n + bytes(r.text), 0);
+      if (total <= lim) continue;
+      const msg = `${area} 합계 바이트 초과: ${total.toLocaleString()}/${lim.toLocaleString()}, ${(total - lim).toLocaleString()}바이트 줄여야 해요 (표시된 부분부터 넘침)`;
+      let n = 0;
+      for (const r of group) {
+        let i = 0;
+        for (const ch of r.text) { if (n + bytes(ch) > lim) break; n += bytes(ch); i += ch.length; }
+        if (i < r.text.length) { r.iss.push({ s: i, e: r.text.length, lv: 'error', msg }); r.iss.sort((a, b) => a.s - b.s || b.e - a.e); n = lim + 1; }
+      }
+    }
+  }
+  return rs;
+}
+
 function sheetRecords(rows, hd, col, ids, area) {
   const recs = [], norm = v => String(v ?? '').replace(/\s/g, '');
   const headKey = rows[hd].map(norm).join('|');
@@ -482,4 +505,4 @@ function sheetRecords(rows, hd, col, ids, area) {
     .sort((a, b) => a[0][0] - b[0][0] || a[0][1] - b[0][1] || a[1] - b[1]).map(x => x[2]);
 }
 
-if (typeof module !== 'undefined') module.exports = { isHeaderish, sheetRecords, studentId, splitRecords, check, applyFixes, bytes, LIMITS, guessArea, findHeader, pickTextCol, idCols, AREAS, similarity, findDuplicates };
+if (typeof module !== 'undefined') module.exports = { totalLimitIssues, TOTAL_AREAS, isHeaderish, sheetRecords, studentId, splitRecords, check, applyFixes, bytes, LIMITS, guessArea, findHeader, pickTextCol, idCols, AREAS, similarity, findDuplicates };
