@@ -321,7 +321,10 @@ assert.strictEqual(applyFixes('만들수 없음.', check('만들수 없음.', '�
     [2026, 1, 1, '3/2', '', '가짜둘', '체육', '가'.repeat(310) + '함.'], [2026, 1, 1, '3/3', '', '', '체육', '']];
   const hd = findHeader(rows), head = rows[hd].map(String), ids = idCols(head, rows.slice(hd + 1));
   const recs = sheetRecords(rows, hd, pickTextCol(rows, hd), ids, guessArea('과목 세특 ' + head.join(' ')));
-  assert.deepStrictEqual(recs.map(r => [r.id, r.area, r.sub, r.text.length]), [['3-1', '세특', '체육', 10], ['3-1', '세특', '음악', 8], ['3-2', '세특', '체육', 312]]);
+  assert.deepStrictEqual(recs.map(r => [r.id, r.area, r.sub, r.sem, r.text.length]), [['3-1', '세특', '1학기 · 체육', '1학기', 10], ['3-1', '세특', '1학기 · 음악', '1학기', 8], ['3-2', '세특', '1학기 · 체육', '1학기', 312]]);
+  // 같은 학생·같은 과목이라도 학기가 다르면 따로 (바로 붙어 있어도)
+  const r2 = sheetRecords([rows[0], [2026, 1, 1, '3/1', '', '가', '체육', '일 학기 글.'], [2026, 2, 1, '3/1', '', '가', '체육', '이 학기 글.']], 0, 7, ids, '세특');
+  assert.deepStrictEqual(r2.map(r => [r.sub, r.text]), [['1학기 · 체육', '일 학기 글.'], ['2학기 · 체육', '이 학기 글.']]);
   const { limitOf } = require('./rules.js');
   assert.strictEqual(limitOf(recs[2]), 900);
   assert.ok(check(recs[2].text, '세특', limitOf(recs[2])).some(i => /바이트/.test(i.msg)), '과목별 900 넘김');

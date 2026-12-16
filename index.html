@@ -400,19 +400,25 @@ function render() {
   autosave();
 }
 
-let areaPick = ''; // 골라 본 영역 ('' = 전체)
+let areaPick = '', semPick = ''; // 골라 본 영역·학기 ('' = 전체)
+const semOk = r => !semPick || r.sem === semPick;
 const groupName = r => r.sub && r.sub !== r.area ? `${r.area} · ${r.sub}` : r.area;
 function areaChips() {
-  const names = [...new Set(results.map(groupName))];
-  if (names.length < 2) return '';
+  // 학기 버튼 (과목 세특 양식에 학기 칸이 있을 때)
+  const sems = [...new Set(results.map(r => r.sem).filter(Boolean))].sort();
+  if (!sems.includes(semPick)) semPick = '';
+  const sc = (v, t) => `<button class="chip${semPick === v ? ' sel' : ''}" data-sf="${h(v)}">${h(t)}</button>`;
+  const semRow = sems.length > 1 ? `<div class="chips">학기 골라 보기: ${sc('', '전체')}${sems.map(v => sc(v, v)).join('')}</div>` : '';
+  const names = [...new Set(results.filter(semOk).map(groupName))];
   if (!names.includes(areaPick)) areaPick = '';
+  if (names.length < 2) return semRow;
   const chip = (v, t) => `<button class="chip${areaPick === v ? ' sel' : ''}" data-af="${h(v)}">${h(t)}</button>`;
-  return `<div class="chips">영역 골라 보기: ${chip('', '전체')}${names.map(n => chip(n, n)).join('')}</div>`;
+  return semRow + `<div class="chips">영역 골라 보기: ${chip('', '전체')}${names.map(n => chip(n, n)).join('')}</div>`;
 }
 function renderList() {
   const pick = { all: r => r.iss.length, error: r => r.iss.some(i => i.lv === 'error'), warn: r => r.iss.some(i => i.lv === 'warn'), ok: r => !r.iss.length }[view];
   const chips = areaChips();
-  const list = results.filter(pick).filter(r => !areaPick || groupName(r) === areaPick);
+  const list = results.filter(pick).filter(r => semOk(r) && (!areaPick || groupName(r) === areaPick));
   const hint = { all: '고칠 곳이 있는 학생만 보여요. 위 칸을 누르면 골라 볼 수 있어요.', error: '꼭 고쳐야 하는 곳이 있는 학생이에요.', warn: '맞는지 한 번 확인해 볼 곳이 있는 학생이에요.', ok: '문제가 없는 학생이에요.' }[view];
   if (!list.length) return chips + `<p class="hint">${hint}</p><div class="empty">해당하는 학생이 없어요 ✅</div>`;
   return chips + `<p class="hint">${hint} "수정 후" 칸을 누르면 직접 고칠 수 있어요.</p>` + byArea(list).map(([name, rs]) => `
@@ -427,7 +433,7 @@ function renderList() {
 function byArea(list) {
   const g = new Map();
   for (const r of list) { const k = groupName(r); g.set(k, [...(g.get(k) || []), r]); }
-  return [...g];
+  return [...g].sort((a, b) => (a[1][0].sem || '').localeCompare(b[1][0].sem || '')); // 1학기 묶음 먼저 (학기 없으면 순서 그대로)
 }
 
 function row(r, i) {
@@ -532,7 +538,7 @@ function printReport() {
 // 보고서 학생별 표: 수정 전 · 수정 후(고친 부분 초록) · 결과(다 고침 / 남은 지적)
 function reportTable() {
   const withText = $('#withText').checked, showName = $('#showNames').checked;
-  const list = results.filter(r => (r.iss.length || edits.has(keyOf(r))) && (!areaPick || groupName(r) === areaPick));
+  const list = results.filter(r => (r.iss.length || edits.has(keyOf(r))) && semOk(r) && (!areaPick || groupName(r) === areaPick));
   let fixedN = 0, leftN = 0;
   const cols = withText ? 5 : 3;
   const rows = byArea(list).map(([name, rs]) => `<tr><th colspan="${cols}" style="background:#eef1f6">📘 ${h(name)} (${rs.length}건)</th></tr>` + rs.map(r => {
@@ -581,6 +587,8 @@ $('#tiles').addEventListener('click', e => {
 $('#listView').addEventListener('click', e => {
   const af = e.target.closest('[data-af]');
   if (af) { areaPick = af.dataset.af; render(); return; }
+  const sf = e.target.closest('[data-sf]');
+  if (sf) { semPick = sf.dataset.sf; areaPick = ''; render(); return; }
   const art = e.target.closest('.stu');
   const act = e.target.closest('button')?.dataset.act || (e.target.closest('td.aft') && !editing.has(keyOf(results[art?.dataset.i])) ? 'edit' : null);
   if (!act || !art) return;
@@ -714,7 +722,7 @@ $('#vault').addEventListener('click', async e => {
 });
 renderVault();
 
-$('#again').addEventListener('click', () => { curId = null; areaPick = ''; $('#save').textContent = '💾 저장'; renderVault(); sheets = []; edits.clear(); editing.clear(); document.body.classList.remove('wide'); view = 'all'; $('#file').value = ''; $('#result').hidden = true; $('#start').hidden = false; $('#again').hidden = $('#print').hidden = $('#save').hidden = true; });
+$('#again').addEventListener('click', () => { curId = null; areaPick = semPick = ''; $('#save').textContent = '💾 저장'; renderVault(); sheets = []; edits.clear(); editing.clear(); document.body.classList.remove('wide'); view = 'all'; $('#file').value = ''; $('#result').hidden = true; $('#start').hidden = false; $('#again').hidden = $('#print').hidden = $('#save').hidden = true; });
 $('#demo').addEventListener('click', () => { DEMO.forEach(([t, rows]) => addSheet(t, rows)); show(); });
 $('#file').addEventListener('change', e => load(e.target.files));
 const drop = $('#drop');

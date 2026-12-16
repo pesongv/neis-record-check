@@ -615,6 +615,7 @@ function sheetRecords(rows, hd, col, ids, area) {
   }) ?? -1;
   // 과목명 칸 (과목 세특 양식): 한 줄이 한 과목 → 과목마다 따로
   const subjCol = area === '세특' ? rows[hd].findIndex(c => /^(과목명?|교과명?|교과목)$/.test(String(c ?? '').replace(/\s/g, ''))) : -1;
+  const semCol = subjCol >= 0 ? rows[hd].findIndex(c => String(c ?? '').replace(/\s/g, '') === '학기') : -1; // 학기 칸: 1학기·2학기 따로
   const areaOf = v => /진로/.test(v) ? '진로' : /동아리/.test(v) ? '동아리' : /봉사/.test(v) ? '봉사' : /자율|자치/.test(v) ? '자율' : null;
 
   let brk = false; // 쪽이 넘어감 (반복 제목 줄을 지나옴)
@@ -638,7 +639,8 @@ function sheetRecords(rows, hd, col, ids, area) {
     let rowSub = isFree && av ? av.replace(/\s/g, '').replace(/활동$/, '') : undefined;
     if (rowSub && /^(영역|자유학기활동상황)$/.test(rowSub)) rowArea = rowSub = undefined;
     const subj = subjCol >= 0 ? String(r[subjCol] ?? '').trim() : '';
-    if (subj) { rowArea = '세특'; rowSub = subj; }
+    const sem = semCol >= 0 ? String(r[semCol] ?? '').replace(/\D/g, '') : '';
+    if (subj) { rowArea = '세특'; rowSub = sem ? `${sem}학기 · ${subj}` : subj; }
     const sameStu = prev && (!id || id === prev.id) && (!name || !prev.name || name === prev.name);
     const sameArea = !rowArea || (prev && rowArea === prev.area && (rowSub ?? '') === (prev.sub ?? ''));
     // 같은 쪽에서 번호·영역이 또 적힌 줄은 새 항목 (동아리 2개, 주제선택 여러 개).
@@ -653,7 +655,7 @@ function sheetRecords(rows, hd, col, ids, area) {
     if (!text && !id) return;
     if (!rowArea && areaCol >= 0 && prev) { rowArea = prev.area; rowSub = prev.sub; } // 영역 칸이 빈 줄은 위 영역
     brk = false; endSp = /\s$/.test(raw);
-    recs.push({ id: id || (prev && sameStu ? prev.id : `엑셀 ${hd + n + 2}번째 줄`), name: name || (sameStu ? prev.name : ''), area: rowArea || area, ...(rowSub && { sub: rowSub }), text });
+    recs.push({ id: id || (prev && sameStu ? prev.id : `엑셀 ${hd + n + 2}번째 줄`), name: name || (sameStu ? prev.name : ''), area: rowArea || area, ...(rowSub && { sub: rowSub }), ...(subj && sem && { sem: sem + '학기' }), text });
   });
   // 번호 순서대로 (반 → 번호). 번호를 못 찾은 줄은 뒤로.
   const key = id => { const m = String(id).match(/^(\d+)-(\d+)$/) || String(id).match(/^()(\d+)번$/); return m ? [+m[1] || 0, +m[2]] : [1e9, 0]; };
