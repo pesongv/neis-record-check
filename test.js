@@ -139,7 +139,7 @@ assert.deepStrictEqual(sr.map(r => r.id + '|' + r.text), [
   '3-6|농구 수업에서 패스를 연습함. 수비 전략을 친구들과 토의함.']);
 
 // 제목처럼 생긴 칸은 학생 글이 아님
-for (const x of ['특기사항', '세 부 능 력 및 특 기 사 항', '행동특성 및 종합의견', '자율·자치활동 특기사항', '과목 시간']) assert.ok(isHeaderish(x), x);
+for (const x of ['희망분야', '특기사항', '세 부 능 력 및 특 기 사 항', '행동특성 및 종합의견', '자율·자치활동 특기사항', '과목 시간']) assert.ok(isHeaderish(x), x);
 for (const x of ['성실하게 참여함.', '배드민턴 단원에서 기본 기술을 꾸준히 연습함', '친구를 배려하는 태도가 돋보임.']) assert.ok(!isHeaderish(x), x);
 const hdr = [['번호', '성명', '내용'], [1, '가', '특기사항'], [2, '나', '특 기 사 항'], [3, '다', '친구를 배려하는 태도가 돋보임.']];
 assert.deepStrictEqual(sheetRecords(hdr, 0, 2, idCols(hdr[0], hdr.slice(1)), '행발').map(r => r.id), ['3번']);
@@ -156,4 +156,33 @@ const ends = x => check(x, '세특').filter(i => /서술형|덜 끝난/.test(i.m
 assert.deepStrictEqual(ends('토론을 이끎. 작품을 만듦. 원리를 앎. 성실한 태도. 참여함. 모범생임.'), []);
 assert.deepStrictEqual(ends('친구를 도왔다. 열심히 했어요.'), ['error', 'error']);
 assert.deepStrictEqual(ends('적극적으로 참여하며.'), ['warn']);
+
+// 나이스 창체 출력본 모양 (가상): 쪽마다 제목 2줄, 줄마다 영역, 쪽 번호 줄, '1학년 7반' 제목
+const E = '';
+const cc = [
+  [E, E, E, E, E, E, E, E, E, E],
+  ['1학년 7반', E, E, E, E, E, E, '사용자명 :', E, E],
+  ['번 호', '성  명', E, '학 년', '창의적 체험활동상황', E, E, E, E, E],
+  [E, E, E, E, '영 역', E, '특기사항', E, E, E],
+  [1, '가상갑', E, 1, '자율·자치활동', E, '학급 회의에서 의견을 조율하며 규칙을 정하는 데 기여', E, E, E],
+  [1, E, E, 1, '자율·자치활동', E, '함. 학급 행사를 주도함.', E, E, E],
+  [E, E, E, E, E, E, 1, '/', 12, E],
+  ['번 호', '성  명', E, '학 년', '창의적 체험활동상황', E, E, E, E, E],
+  [E, E, E, E, '영 역', E, '특기사항', E, E, E],
+  [1, E, E, 1, '동아리활동', E, E, E, E, E],
+  [E, E, E, E, E, E, '(체육부) 배드민턴 기술을 꾸준히 연습함.', E, E, E],
+  [2, '가상을', E, 1, '자율·자치활동', E, '친구들의 의견을 경청하는 태도가 돋보임.', E, E, E],
+  [E, E, E, E, E, E, '※ 학교 안내 문구', E, E, E],
+  [1, E, E, 1, '진로활동', E, '희망분야', E, E, E],
+  [E, E, E, E, E, E, '진로 탐색 활동에 참여함.', E, E, E],
+  [2, E, E, 1, '진로활동', E, '희망분야', E, E, E],
+  [E, E, E, E, E, E, '직업 체험 보고서를 작성함.', E, E, E],
+  [E, E, E, E, E, E, 2, '/', 12, E]];
+const ch = findHeader(cc), cr = sheetRecords(cc, ch, pickTextCol(cc, ch), idCols(cc[ch], cc.slice(ch + 1)), '창체');
+assert.deepStrictEqual(cr.map(r => `${r.id}|${r.name}|${r.area}|${r.text}`), [
+  '7-1|가상갑|자율|학급 회의에서 의견을 조율하며 규칙을 정하는 데 기여함. 학급 행사를 주도함.',
+  '7-1|가상갑|동아리|(체육부) 배드민턴 기술을 꾸준히 연습함.',
+  '7-1|가상갑|진로|진로 탐색 활동에 참여함.',
+  '7-2|가상을|자율|친구들의 의견을 경청하는 태도가 돋보임.',
+  '7-2|가상을|진로|직업 체험 보고서를 작성함.']);
 console.log('모든 점검 통과');

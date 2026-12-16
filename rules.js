@@ -187,6 +187,11 @@ function findHeader(rows) {
   return best;
 }
 function pickTextCol(rows, h) {
+  // '특기사항'·'세부능력'·'종합의견' 제목이 붙은 칸이 있으면 그 칸 (제목이 두 줄인 출력본도)
+  for (const r of rows.slice(h, h + 3)) {
+    const c = r.findIndex(v => /특기사항|세부능력|종합의견/.test(String(v).replace(/\s/g, '')) && !/창의적체험활동상황/.test(String(v).replace(/\s/g, '')));
+    if (c >= 0) return c;
+  }
   const body = rows.slice(h + 1), n = Math.max(0, ...rows.map(r => r.length));
   let best = 0, max = -1;
   for (let c = 0; c < n; c++) {
@@ -355,27 +360,53 @@ function splitRecords(fullText) {
 function isHeaderish(t) {
   const n = String(t).replace(/[\s·.:：()\[\]]/g, '');
   if (!n || n.length > 25 || /[.!?]\s*$/.test(String(t).trim())) return false;
-  return /(특기사항|종합의견|세부능력|활동상황|발달상황|활동내용|이수시간|영역|과목|시간|비고)$/.test(n)
+  return /(특기사항|종합의견|세부능력|활동상황|발달상황|활동내용|이수시간|희망분야|영역|과목|시간|비고)$/.test(n)
     || String(t).split(/[\s(/)]+/).filter(Boolean).every(w => TABLE_WORDS.has(w));
 }
 
 function sheetRecords(rows, hd, col, ids, area) {
   const recs = [], norm = v => String(v ?? '').replace(/\s/g, '');
   const headKey = rows[hd].map(norm).join('|');
-  rows.slice(hd + 1).forEach((r, n) => {
-    const text = String(r[col] ?? '').trim();
-    if (r.map(norm).join('|') === headKey || norm(r[col]) === norm(rows[hd][col]) || isHeaderish(text)) return; // 반복 제목 줄
-    const id = studentId(r, ids), name = ids.name >= 0 ? String(r[ids.name] ?? '').trim() : '';
+  const body = rows.slice(hd + 1);
+  // 반: 칸이 없으면 제목 줄('1학년 7반')에서 가장 많이 나온 반
+  const cls = {};
+  rows.forEach(r => r.forEach(c => { const m = String(c).match(/(\d)\s*학년\s*(\d+)\s*반/); if (m && +m[2]) cls[m[2]] = (cls[m[2]] || 0) + 1; }));
+  const classNo = Object.entries(cls).sort((x, y) => y[1] - x[1])[0]?.[0];
+  // 영역 칸: '자율·자치활동', '동아리활동', '진로활동'이 적힌 칸 (줄마다 영역이 다른 창체 출력본)
+  const AREA_RE = /자율|자치|동아리|진로|봉사/;
+  const areaCol = rows[0].map((_, c) => c).find(c => {
+    if (c === col) return false;
+    const vs = body.map(r => String(r[c] ?? '').trim()).filter(Boolean);
+    return vs.length > 0 && vs.filter(v => AREA_RE.test(v) && v.length <= 15).length / vs.length >= 0.5;
+  }) ?? -1;
+  const areaOf = v => /진로/.test(v) ? '진로' : /동아리/.test(v) ? '동아리' : /봉사/.test(v) ? '봉사' : /자율|자치/.test(v) ? '자율' : null;
+
+  body.forEach((r, n) => {
+    let text = String(r[col] ?? '').trim();
+    if (r.map(norm).join('|') === headKey || (norm(r[col]) && norm(r[col]) === norm(rows[hd][col]))) return; // 반복 제목 줄
+    if (text && !/[가-힣]/.test(text)) return;                       // 쪽 번호('1 / 12') 같은 줄
+    if (/^[※*]/.test(text)) return;                                  // '※ 안내' 줄
+    if (isHeaderish(text)) text = '';                                // '희망분야' 같은 칸 이름: 글은 아니지만 학생·영역 시작은 맞음
+    if (r.some(c => /\d\s*학년\s*\d+\s*반/.test(String(c)))) return;   // '1학년 7반' 제목 줄
+    let id = studentId(r, ids);
+    if (id && classNo && ids.ban < 0 && /^\d+번$/.test(id)) id = `${classNo}-${parseInt(id)}`;
+    const name = ids.name >= 0 ? String(r[ids.name] ?? '').trim() : '';
     const prev = recs[recs.length - 1];
-    if (prev && ((!id && !name) || (!id && name === prev.name) || (id && id === prev.id && name === prev.name))) { // 이어지는 줄
+    const rowArea = areaCol >= 0 ? areaOf(String(r[areaCol] ?? '')) : null;
+    const sameStu = prev && (!id || id === prev.id) && (!name || !prev.name || name === prev.name);
+    const sameArea = !rowArea || (prev && rowArea === prev.area);
+    if (sameStu && sameArea) { // 이어지는 줄 (다음 쪽으로 넘어간 글 포함)
       if (text) prev.text += (/[.!?]$/.test(prev.text) ? ' ' : '') + text;
+      if (name && !prev.name) prev.name = name;
       return;
     }
     if (!text && !id) return;
-    recs.push({ id: id || `엑셀 ${hd + n + 2}번째 줄`, name, area, text });
+    recs.push({ id: id || (prev && sameStu ? prev.id : `엑셀 ${hd + n + 2}번째 줄`), name: name || (sameStu ? prev.name : ''), area: rowArea || area, text });
   });
   // 번호 순서대로 (반 → 번호). 번호를 못 찾은 줄은 뒤로.
   const key = id => { const m = String(id).match(/^(\d+)-(\d+)$/) || String(id).match(/^()(\d+)번$/); return m ? [+m[1] || 0, +m[2]] : [1e9, 0]; };
+  const names = {}; recs.forEach(r => { if (r.name) names[r.id] ??= r.name; }); // 뒤 영역에서 이름 칸이 빈 학생
+  recs.forEach(r => { if (!r.name && names[r.id]) r.name = names[r.id]; });
   return recs.filter(r => r.text).map((r, i) => [key(r.id), i, r])
     .sort((a, b) => a[0][0] - b[0][0] || a[0][1] - b[0][1] || a[1] - b[1]).map(x => x[2]);
 }
