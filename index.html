@@ -203,10 +203,10 @@
     <label class="drop" id="drop">
       <div class="icon">📂</div>
       <b>파일을 여기에 끌어다 놓으세요</b>
-      <span>엑셀 · PDF · 스캔 이미지(jpg, png)</span><br>
+      <span>엑셀 · 나이스에서 저장한 PDF</span><br>
       <span class="pick">파일 고르기</span>
       <small>세특 · 창체 · 행발 파일을 한꺼번에 넣으면 학생 간 중복 문장까지 찾아요</small>
-      <input id="file" type="file" accept=".xlsx,.xls,.csv,.numbers,.pdf,.png,.jpg,.jpeg" multiple hidden>
+      <input id="file" type="file" accept=".xlsx,.xls,.csv,.numbers,.pdf" multiple hidden>
     </label>
     <button class="demo" id="demo">처음이세요? 예시 파일로 먼저 해보기 →</button>
     <div class="lock">🔒 파일은 이 컴퓨터 밖으로 나가지 않아요. 인터넷 어디에도 올라가지 않습니다.</div>
@@ -275,7 +275,7 @@ async function load(files) {
   for (const f of files) {
     try {
       if (/\.pdf$/i.test(f.name)) addText(f.name, await readPdf(f));
-      else if (/\.(png|jpe?g)$/i.test(f.name)) addText(f.name, await ocr(f, f.name));
+      else if (/\.(png|jpe?g|gif|bmp|heic|tiff?)$/i.test(f.name)) throw Object.assign(new Error('scan'), { userMsg: `${f.name}: 스캔·사진 파일은 글자를 잘못 읽는 일이 많아서 읽지 않아요. 나이스에서 엑셀이나 PDF로 저장해서 올려 주세요` });
       else {
         const wb = XLSX.read(await f.arrayBuffer(), { type: 'array' });
         for (const name of wb.SheetNames)
@@ -287,7 +287,7 @@ async function load(files) {
   if (sheets.length) show();
 }
 
-// PDF·스캔에서 뽑은 글 → 학생별 기록.
+// PDF에서 뽑은 글 → 학생별 기록.
 // 목차·반번호를 못 찾으면 글을 보여주지 않음 (이름·주민번호가 섞여 있을 수 있어서)
 function addText(name, text) {
   const recs = splitRecords(text);
@@ -310,19 +310,16 @@ async function readPdf(f) {
     pw == null ? task.destroy() : give(pw);
   };
   const pdf = await task.promise;
-  let text = '';
+  let text = '', empty = 0;
   for (let p = 1; p <= pdf.numPages; p++) {
     busy(`${f.name} 읽는 중… ${p} / ${pdf.numPages}쪽`);
     const page = await pdf.getPage(p);
-    let lines = pageLines((await page.getTextContent()).items);
-    if (lines.replace(/\s/g, '').length < 20) { // 글자가 거의 없으면 스캔본 → 글자 인식
-      const vp = page.getViewport({ scale: 2 });
-      const cv = Object.assign(document.createElement('canvas'), { width: vp.width, height: vp.height });
-      await page.render({ canvasContext: cv.getContext('2d'), viewport: vp }).promise;
-      lines = await ocr(cv, `${f.name} ${p}쪽`);
-    }
+    const lines = pageLines((await page.getTextContent()).items);
+    if (lines.replace(/\s/g, '').length < 20) { empty++; continue; } // 글자가 없는 쪽 = 스캔본이거나 빈 쪽 → 건너뜀
     text += lines + '\n';
   }
+  if (!text.trim()) throw Object.assign(new Error('scan'), { userMsg: `${f.name}: 글자가 없는 PDF(스캔본)예요. 스캔·사진 파일은 글자를 잘못 읽는 일이 많아서 읽지 않아요. 나이스에서 엑셀이나 PDF로 저장해서 올려 주세요` });
+  if (empty) toast(`${f.name}: 글자가 없는 ${empty}쪽(스캔본이거나 빈 쪽)은 건너뛰었어요`);
   return text;
 }
 
@@ -345,21 +342,6 @@ function pageLines(items) {
   }).join('\n');
 }
 
-// 스캔 이미지 글자 인식 (한국어). 프로그램 폴더 안의 인식 모델만 씀.
-let ocrWorker;
-async function ocr(img, label) {
-  if (location.protocol === 'file:')
-    throw Object.assign(new Error('file'), { userMsg: '스캔 글자 인식은 공유 링크(웹 주소)로 열었을 때만 돼요. 엑셀·PDF는 지금도 돼요.' });
-  busy(`${label}: 글자 인식 준비 중… (처음 한 번은 조금 걸려요)`);
-  await need('lib/ocr/tesseract.min.js');
-  const abs = p => new URL(p, location.href).href;
-  ocrWorker ||= await Tesseract.createWorker('kor', 1, {
-    workerPath: abs('lib/ocr/worker.min.js'), corePath: abs('lib/ocr/core'), langPath: abs('lib/ocr/lang'),
-    logger: m => m.status === 'recognizing text' && busy(`${label}: 글자 인식 중… ${Math.round(m.progress * 100)}%`),
-  });
-  const { data } = await ocrWorker.recognize(img);
-  return data.text;
-}
 function show() {
   document.body.classList.add('wide');
   $('#start').hidden = true; $('#result').hidden = false; $('#again').hidden = $('#print').hidden = $('#save').hidden = false;

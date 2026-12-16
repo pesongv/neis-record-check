@@ -287,6 +287,11 @@ assert.ok(more('진로에 대해 알게 됨.').includes('진로에 대해 조사
 assert.ok(more('최선을 다하겠다고 다짐함.').includes('최선을 다하겠다고 다짐한 대로 꾸준히 실천함.'));
 assert.ok(more('경기가 재미있다고 느낌.').includes('경기가 재미있다고 하며 적극적으로 참여함.'));
 assert.ok(!check('편안한 느낌.', '세특').some(i => i.alts), '명사로 끝난 느낌은 지적 안 함');
+assert.ok(more('원리를 잘 이해함.').includes('원리를 잘 이해하여 실제 활동에 적용함.'), '꾸며 주는 말');
+assert.ok(more('배드민턴 기술을 꾸준히 배움.').includes('배드민턴 기술을 꾸준히 익혀 기록이 향상됨.'));
+assert.ok(more('협동의 중요성을 깊이 깨달음.').includes('협동의 중요성을 깊이 깨닫고 모둠 활동에 앞장섬.'));
+assert.ok(more('많은 것을 느낌.').includes('많은 것을 느끼고 활동에 더욱 적극적으로 참여함.'), '을/를 + 느낌은 다시 지적');
+assert.ok(more('소중함을 느꼈음.').includes('소중함을 느끼고 점차 달라진 태도를 보임.'));
 
 // 맞춤법 사전 (화면용 엔진을 node에서 브라우저인 척 실행)
 const zlib = require('zlib'), fsx = require('fs');
