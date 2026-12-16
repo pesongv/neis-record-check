@@ -330,16 +330,7 @@ function render() {
   const ok = results.filter(r => !r.iss.length).length;
   const dn = dup.pairs.length + dup.shared.length + dup.inner.length;
 
-  const opt = (v, t, sel) => `<option value="${h(v)}"${sel ? ' selected' : ''}>${h(t)}</option>`;
-  $('#files').innerHTML = sheets.map((sh, k) => sh.recs
-    ? `<div>📄 <b>${h(sh.title)}</b> · 학생 ${new Set(sh.recs.map(r => r.id)).size}명, 기록 ${sh.recs.length}건을 찾았어요
-       <span class="hint">(PDF·스캔은 줄바꿈 때문에 띄어쓰기·바이트가 조금 다를 수 있어요)</span></div>`
-    : `<div>📄 <b>${h(sh.title)}</b> ·
-    <select data-k="${k}" data-f="col">${sh.head.map((c, i) => opt(i, `'${c || i + 1 + '번째'}' 칸`, i === sh.col)).join('')}</select> 을
-    <select data-k="${k}" data-f="area">${AREAS.map(a => opt(a, a, a === sh.area)).join('')}</select> 기준으로 점검했어요<br>
-    👤 학생 구분: 번호 칸 <select data-k="${k}" data-f="num">${opt(-1, '(없음)', sh.ids.num < 0)}${sh.head.map((c, i) => opt(i, `'${c || i + 1 + '번째'}' 칸`, i === sh.ids.num)).join('')}</select>
-    반 칸 <select data-k="${k}" data-f="ban">${opt(-1, '(없음)', sh.ids.ban < 0)}${sh.head.map((c, i) => opt(i, `'${c || i + 1 + '번째'}' 칸`, i === sh.ids.ban)).join('')}</select>
-    ${sh.ids.num < 0 ? '<span class="cnt red">학생 번호 칸을 골라 주세요</span>' : ''}</div>`).join('');
+  $('#files').innerHTML = sheets.map(sh => `<div>📄 <b>${h(sh.title)}</b> — 학생 ${new Set(recsOf(sh).map(r => r.id)).size}명 확인했어요</div>`).join('');
 
   const tile = (v, cls, n, l) => `<button class="tile ${cls}${view === v ? ' sel' : ''}" data-v="${v}"><div class="n">${n}</div><div class="l">${l}</div></button>`;
   $('#tiles').innerHTML = tile('error', 'red', err, '🔴 꼭 고칠 곳') + tile('warn', 'yel', warn, '🟡 확인해 볼 곳')
@@ -456,12 +447,6 @@ $('#limits').addEventListener('change', e => {
   render();
 });
 $('#minSim').addEventListener('change', render);
-$('#files').addEventListener('change', e => {
-  const { k, f } = e.target.dataset;
-  if (f === 'num' || f === 'ban') sheets[k].ids[f] = +e.target.value;
-  else sheets[k][f] = f === 'col' ? +e.target.value : e.target.value;
-  render();
-});
 $('#tiles').addEventListener('click', e => {
   const v = e.target.closest('.tile')?.dataset.v;
   if (v) { view = view === v ? 'all' : v; render(); }
