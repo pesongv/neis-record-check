@@ -221,7 +221,7 @@
     <input type="password" id="pw1" placeholder="비밀번호" autocomplete="new-password">
     <input type="password" id="pw2" placeholder="비밀번호 한 번 더" autocomplete="new-password">
     <p class="cnt red" id="pwErr"></p>
-    <div class="row"><button class="btn ghost" value="cancel" formnovalidate>취소</button><button class="btn" value="ok" id="pwOk">확인</button></div>
+    <div class="row"><button class="btn" value="ok" id="pwOk">확인</button><button type="button" class="btn ghost" id="pwCancel">취소</button></div>
   </form></dialog>
 
   <!-- 2. 결과 화면 -->
@@ -641,6 +641,8 @@ async function enc(obj, key = vkey) {
 const dec = async (b, key = vkey) => JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b.iv }, key, b.ct)));
 
 // 비밀번호 창: 처음이면 새로 정하기, 아니면 잠금 풀기. 풀리면 true
+// 엔터 = 확인 (확인이 폼의 첫 버튼). 취소는 눌렀을 때만
+$('#pwCancel').onclick = () => $('#pwDlg').close();
 function askKey() {
   return new Promise(async done => {
     const meta = await dbGet('meta'), d = $('#pwDlg');
