@@ -361,7 +361,23 @@ async function ocr(img, label) {
 function show() {
   document.body.classList.add('wide');
   $('#start').hidden = true; $('#result').hidden = false; $('#again').hidden = $('#print').hidden = $('#save').hidden = false;
-  render(); scrollTo(0, 0);
+  render(); scrollTo(0, 0); loadSpell();
+}
+
+// 맞춤법 사전: 화면이 뜬 뒤 천천히 불러와서 다시 점검 (못 불러와도 나머지 점검은 그대로)
+async function loadSpell() {
+  if (loadSpell.on) return; loadSpell.on = true;
+  try {
+    await need('lib/spell/hunspell.js');
+    const gz = async f => { // GitHub Pages가 압축을 풀어서 줄 때도 있어서 첫 두 바이트로 확인
+      const b = new Uint8Array(await (await fetch(f)).arrayBuffer());
+      return b[0] === 0x1f && b[1] === 0x8b ? new Uint8Array(await new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()) : b;
+    };
+    const [aff, dic] = await Promise.all([gz('lib/spell/ko.aff.gz'), gz('lib/spell/ko.dic.gz')]);
+    let ready; const wait = new Promise(r => ready = r), M = Module({ onRuntimeInitialized: () => ready() }); await wait;
+    setSpeller(makeSpeller(M, aff, dic), JSON.parse(localStorage.myWords || '[]'));
+    render(); toast('📖 맞춤법 사전 점검까지 끝났어요');
+  } catch (e) { console.error(e); }
 }
 
 // 시트 → 학생별 기록 (학생은 반-번호로만, 이름 칸은 쓰지 않음)
@@ -439,7 +455,7 @@ function row(r, i) {
       <div class="mini">${open
         ? '<button class="done" data-act="done">✅ 수정 완료</button><button data-act="reset">↺ 자동 수정본으로</button>'
         : `<button class="copy" data-act="copy">📋 복사</button><button data-act="edit">✏️ ${edited ? '다시 고치기' : '직접 고치기'}</button>${edited ? '<button data-act="reset">↺ 자동 수정본으로</button>' : ''}`}</div></td>
-    <td class="iss">${r.iss.length ? `<ul>${r.iss.map(x => `<li class="${x.lv}-t">${x.lv === 'error' ? '🔴' : '🟡'} <b>${h(r.text.slice(x.s, x.e).slice(0, 20))}${x.e - x.s > 20 ? '…' : ''}</b>${x.fix != null ? ` → <b class="ok-t">${h(x.fix) || '(지우기)'}</b>` : ''} <span style="color:var(--sub)">${h(x.msg)}</span>${x.alts ? `<div class="alts">추천: ${x.alts.map(a => `<button data-act="alt" data-from="${h(a.from)}" data-to="${h(a.to)}">${a.to.startsWith('에 ') ? '…' : ''}${h(a.to)}</button>`).join('')}</div>` : ''}</li>`).join('')}</ul>` : '<span class="ok-t">✅ 통과</span>'}</td>
+    <td class="iss">${r.iss.length ? `<ul>${r.iss.map(x => `<li class="${x.lv}-t">${x.lv === 'error' ? '🔴' : '🟡'} <b>${h(r.text.slice(x.s, x.e).slice(0, 20))}${x.e - x.s > 20 ? '…' : ''}</b>${x.fix != null ? ` → <b class="ok-t">${h(x.fix) || '(지우기)'}</b>` : ''} <span style="color:var(--sub)">${h(x.msg)}</span>${x.alts ? `<div class="alts">추천: ${x.alts.map(a => `<button data-act="alt" data-from="${h(a.from)}" data-to="${h(a.to)}"${x.word ? ' data-any="1"' : ''}>${a.to.startsWith('에 ') ? '…' : ''}${h(a.to)}</button>`).join('')}${x.word ? `<button data-act="myword" data-w="${h(x.word)}" style="background:#ebfbee;color:#2b8a3e">✔ 맞는 말</button>` : ''}</div>` : ''}</li>`).join('')}</ul>` : '<span class="ok-t">✅ 통과</span>'}</td>
   </tr>`;
 }
 
@@ -585,9 +601,14 @@ $('#listView').addEventListener('click', e => {
     if (curId && vkey) saveNow().then(() => toast(`${r.id} 수정 완료 · 저장소에 저장했어요`)); else toast(`${r.id} 수정 완료`);
     return;
   }
-  if (act === 'alt') { // 추천 말로 바꾸기: 수정 후 글에서 문장 끝의 그 표현을 바꿈
-    const { from, to } = e.target.closest('button').dataset, cur = afterOf(r);
-    const m = [...cur.matchAll(new RegExp(from.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(?=\\s*(\\.|$))', 'g'))][0];
+  if (act === 'myword') { // 내 사전에 넣기: 이 브라우저에만 저장, 다음부터 지적 안 함
+    const w = e.target.closest('button').dataset.w, mine = [...new Set([...JSON.parse(localStorage.myWords || '[]'), w])];
+    localStorage.myWords = JSON.stringify(mine); setSpeller(speller, mine); render(); toast(`'${w}'은(는) 이제 지적하지 않아요`);
+    return;
+  }
+  if (act === 'alt') { // 추천 말로 바꾸기: 수정 후 글에서 문장 끝의 그 표현을 바꿈 (맞춤법 추천은 어디든)
+    const { from, to, any } = e.target.closest('button').dataset, cur = afterOf(r);
+    const m = [...cur.matchAll(new RegExp(from.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + (any ? '(?![가-힣])' : '(?=\\s*(\\.|$))'), 'g'))][0];
     if (m) { edits.set(keyOf(r), cur.slice(0, m.index) + to + cur.slice(m.index + from.length)); editing.add(keyOf(r)); render(); }
     return;
   }

@@ -192,6 +192,36 @@ const substKey = Object.fromEntries(Object.entries(SUBST).map(([k, v]) => [k.toL
 const jong = ch => { const c = ch.charCodeAt(0) - 0xAC00; return c >= 0 && c < 11172 ? c % 28 : -1; };
 
 // 결과: [{ s, e, lv: 'error'|'warn', msg, fix? }]  s~e = 글자 위치, fix = 자동으로 바꿀 말
+// 한국어 맞춤법 사전 (hunspell-dict-ko): 사전에 없는 낱말 → 🟡 + 추천
+// ponytail: 화면 쪽 한 줄에서 처리 (낱말마다 결과를 기억해서 두 번째부터는 바로)
+let speller = null, myWords = new Set();
+function makeSpeller(Mod, aff, dic) { // Mod: 준비된 hunspell 엔진, aff·dic: 사전 파일 바이트
+  Mod.FS.writeFile('/ko.aff', aff); Mod.FS.writeFile('/ko.dic', dic);
+  const str = t => Mod.allocateUTF8(t), ptr = Mod.cwrap('Hunspell_create', 'number', ['number', 'number'])(str('/ko.aff'), str('/ko.dic'));
+  const spell = Mod.cwrap('Hunspell_spell', 'number', ['number', 'number']);
+  const suggest = Mod.cwrap('Hunspell_suggest', 'number', ['number', 'number', 'number']);
+  const freeList = Mod.cwrap('Hunspell_free_list', null, ['number', 'number', 'number']);
+  const memo = new Map();
+  return w => {
+    if (memo.has(w)) return memo.get(w);
+    const wp = str(w.normalize()); let res = null;
+    if (!spell(ptr, wp)) {
+      const lp = Mod._malloc(4), n = suggest(ptr, lp, wp), arr = Mod.getValue(lp, '*');
+      res = Array.from({ length: n }, (_, i) => Mod.UTF8ToString(Mod.getValue(arr + i * 4, '*')));
+      freeList(ptr, lp, n); Mod._free(lp);
+    }
+    Mod._free(wp); memo.set(w, res); return res;
+  };
+}
+// 글자를 초성·중성·종성으로 나눠 몇 개가 다른지 (참어함 ↔ 참여함 = 1)
+const jamo = w => [...w].flatMap(c => { const k = c.charCodeAt(0) - 0xAC00; return k < 0 || k > 11171 ? [c] : [k / 588 | 0, 100 + (k / 28 | 0) % 21, 200 + k % 28]; });
+function jamoDist(a, b) {
+  a = jamo(a); b = jamo(b); let p = b.map((_, j) => j + 1); p.unshift(0);
+  for (let i = 1; i <= a.length; i++) { const c = [i]; for (let j = 1; j <= b.length; j++) c[j] = Math.min(p[j] + 1, c[j - 1] + 1, p[j - 1] + (a[i - 1] !== b[j - 1])); p = c; }
+  return p[b.length];
+}
+const setSpeller = (fn, words = []) => { speller = fn; myWords = new Set(words); };
+
 function check(text, area = '공통', limit = LIMITS[area] || 0) {
   const out = [];
   const add = (s, e, lv, msg, fix) => out.push({ s, e, lv, msg, ...(fix != null && { fix }) });
@@ -224,6 +254,14 @@ function check(text, area = '공통', limit = LIMITS[area] || 0) {
   });
   each(RE.view, (m, s, e) => { add(s, e, 'warn', '학생 입장 표현이에요. 교사가 본 행동으로 바꿔 보세요'); out.at(-1).alts = viewAlts(text, s, m[0]); });
   each(/ {2,}/g, (m, s, e) => add(s, e, 'warn', '빈칸이 두 번 이상', ' '));
+  if (speller) each(/[가-힣]{2,}/g, (m, s, e) => {
+    if (myWords.has(m[0]) || out.some(o => o.s < e && o.e > s)) return; // 내 사전·이미 지적한 곳
+    // 띄어쓰기만 다른 추천(스포츠클럽 → 스포츠 클럽)이나 추천이 없는 말(고유명사 등)은 넘김: 진짜 오타만
+    const all = speller(m[0]) || [];
+    if (all.some(x => x.replace(/ /g, '') === m[0])) return; // 붙여 쓴 합성어
+    const sug = all.filter(x => jamoDist(x, m[0]) <= 1).slice(0, 3); // 자모 하나만 다른 추천 = 오타 (외래어·전문어에 엉뚱한 추천 막기)
+    if (sug.length) { add(s, e, 'warn', '사전에 없는 말이에요. 오타인지 확인 (맞으면 ✔ 맞는 말)'); Object.assign(out.at(-1), { alts: sug.map(to => ({ from: m[0], to })), word: m[0] }); }
+  });
 
   // 문장 끝: 개조식이면 됨 (~함, ~임, ~이끎, ~만듦, '성실한 태도.' 같은 명사 끝)
   // '~다.', '~요.' 서술형은 고칠 곳, '~하며.', '~하고.'처럼 덜 끝난 문장은 확인
@@ -560,4 +598,4 @@ function sheetRecords(rows, hd, col, ids, area) {
     .sort((a, b) => a[0][0] - b[0][0] || a[0][1] - b[0][1] || a[1] - b[1]).map(x => x[2]);
 }
 
-if (typeof module !== 'undefined') module.exports = { totalLimitIssues, TOTAL_AREAS, isHeaderish, sheetRecords, studentId, splitRecords, check, applyFixes, bytes, LIMITS, guessArea, findHeader, pickTextCol, idCols, AREAS, similarity, findDuplicates };
+if (typeof module !== 'undefined') module.exports = { makeSpeller, setSpeller, totalLimitIssues, TOTAL_AREAS, isHeaderish, sheetRecords, studentId, splitRecords, check, applyFixes, bytes, LIMITS, guessArea, findHeader, pickTextCol, idCols, AREAS, similarity, findDuplicates };

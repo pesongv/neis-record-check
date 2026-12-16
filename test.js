@@ -278,4 +278,20 @@ assert.ok(check('손흥민 선수처럼 꾸준히 노력함.', '세특').some(i 
 for (const x of ['축구 선수를 꿈꿈.', '국가대표 선수의 경기를 분석함.', '좋아하는 가수의 노래를 부름.', '유명한 배우의 연기를 감상함.', '배드민턴 선수처럼 연습함.', '산을 넘어 목적지에 도착함.',
   '퍼즐 조각을 맞춤.', '팀원과 호흡을 맞춤.', '학급 반장으로서 노력함.', '반듯이 앉아 수업에 참여함.', '편안한 느낌을 줌.'])
   assert.ok(!check(x, '세특').some(i => /현존 인물|맞히다|로서|로써|너머|반드시|학생 입장/.test(i.msg)), x);
-console.log('모든 점검 통과');
+
+// 맞춤법 사전 (화면용 엔진을 node에서 브라우저인 척 실행)
+const zlib = require('zlib'), fsx = require('fs');
+global.window = global; global.document = { currentScript: null };
+const HM = require('./lib/spell/hunspell.js')({ onRuntimeInitialized() {
+  const R = require('./rules.js'), gz = f => zlib.gunzipSync(fsx.readFileSync(f));
+  R.setSpeller(R.makeSpeller(HM, gz('lib/spell/ko.aff.gz'), gz('lib/spell/ko.dic.gz')));
+  const sp = x => R.check(x, '세특').filter(i => i.word).map(i => i.word + '→' + i.alts[0].to);
+  assert.deepStrictEqual(sp('체육 시간에 참어함.'), ['참어함→참여함']);
+  assert.deepStrictEqual(sp('리더쉽을 발휘하여 목표를 달셩함.'), ['리더쉽을→리더십을', '달셩함→달성함']);
+  for (const x of ['모둠원과 협력하여 작품을 완성함.', '자기주도적으로 학습함.', '스포츠클럽 활동에서 주장을 맡음.', '하이클리어와 드롭샷의 차이를 이해함.',
+    '레이업슛 동작을 분석함.', '심폐소생술 실습을 성실히 수행함.', '스포츠 마케터에 관심을 보임.', '플라잉디스크 던지기를 익힘.'])
+    assert.deepStrictEqual(sp(x), [], x);
+  R.setSpeller(R.makeSpeller(HM, gz('lib/spell/ko.aff.gz'), gz('lib/spell/ko.dic.gz')), ['참어함']);
+  assert.deepStrictEqual(sp('체육 시간에 참어함.'), [], '내 사전');
+  console.log('모든 점검 통과');
+} });
