@@ -390,7 +390,7 @@ function row(r, i) {
     <td class="aft" data-act="edit">${edited ? `<textarea>${h(afterOf(r))}</textarea>` : fixedHtml(r.text, r.iss)}
       <div class="b left"></div>
       <div class="mini"><button class="copy" data-act="copy">📋 복사</button>${edited ? '<button data-act="reset">↺ 자동 수정본으로</button>' : ''}</div></td>
-    <td class="iss">${r.iss.length ? `<ul>${r.iss.map(x => `<li class="${x.lv}-t">${x.lv === 'error' ? '🔴' : '🟡'} <b>${h(r.text.slice(x.s, x.e).slice(0, 20))}${x.e - x.s > 20 ? '…' : ''}</b>${x.fix != null ? ` → <b class="ok-t">${h(x.fix) || '(지우기)'}</b>` : ''} <span style="color:var(--sub)">${h(x.msg)}</span>${x.alts ? `<div class="alts">추천: ${x.alts.map(a => `<button data-act="alt" data-from="${h(r.text.slice(x.s, x.e))}" data-to="${h(a)}">${h(a)}</button>`).join('')}</div>` : ''}</li>`).join('')}</ul>` : '<span class="ok-t">✅ 통과</span>'}</td>
+    <td class="iss">${r.iss.length ? `<ul>${r.iss.map(x => `<li class="${x.lv}-t">${x.lv === 'error' ? '🔴' : '🟡'} <b>${h(r.text.slice(x.s, x.e).slice(0, 20))}${x.e - x.s > 20 ? '…' : ''}</b>${x.fix != null ? ` → <b class="ok-t">${h(x.fix) || '(지우기)'}</b>` : ''} <span style="color:var(--sub)">${h(x.msg)}</span>${x.alts ? `<div class="alts">추천: ${x.alts.map(a => `<button data-act="alt" data-from="${h(a.from)}" data-to="${h(a.to)}">${a.to.startsWith('에 ') ? '…' : ''}${h(a.to)}</button>`).join('')}</div>` : ''}</li>`).join('')}</ul>` : '<span class="ok-t">✅ 통과</span>'}</td>
   </tr>`;
 }
 

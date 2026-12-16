@@ -201,7 +201,9 @@ assert.deepStrictEqual(check('방과후 활동에 성실히 참여함.', '세특
 // 학생 입장 표현: 문장 끝에서만, 추천 말 붙음
 assert.deepStrictEqual(check('배움을 실천함. 이해한 내용을 발표함.', '세특'), []);
 const vw = check('협동의 중요성을 배움. 원리를 이해함.', '세특');
-assert.deepStrictEqual(vw.map(i => i.alts[0]), ['익혀 활용함', '설명함']);
+assert.deepStrictEqual(vw.map(i => i.alts.map(a => a.to)), [['발표함', '에 대해 토의함', '에 대한 활동지를 작성함'], ['설명함', '적용하여 해결함', '비교함']]);
+assert.deepStrictEqual(vw[0].alts[1], { from: '을 배움', to: '에 대해 토의함' });
+assert.strictEqual(check('진로에 대해 알게 됨.', '세특')[0].alts[0].to, '심도 있게 탐색함');
 
 // 중복: 겹치는 문장 짝
 const dd = findDuplicates([{ id: '1-1', area: '세특', text: '배드민턴 기본 기술을 꾸준히 연습하며 실력을 키움. 경기 규칙을 잘 지키고 친구를 배려함.' },
