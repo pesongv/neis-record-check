@@ -155,6 +155,13 @@
     body.noText .stu .text, body.noText table.rec .txt, body.noText table.rec .aft { display: none; }
     table.rec th { position: static; }
     table.rec .mini { display: none; }
+    #listView { display: none !important; }
+    #report table.rep { margin-top: 6px; }
+    #report table.rep tr { break-inside: avoid; }
+    #report table.rep td { vertical-align: top; }
+    #report table.rep td.body { white-space: pre-wrap; width: 34%; line-height: 1.6; }
+    #report table.rep ul { margin: 2px 0 0; padding-left: 14px; }
+    #report .badge { font-size: 10px; font-weight: 700; color: #3b5bdb; }
   }
 </style>
 </head>
@@ -211,7 +218,7 @@
       <div class="grid">
         <label>중복으로 볼 글자 겹침
           <select id="minSim"><option value="0.5">50% 이상</option><option value="0.6" selected>60% 이상</option><option value="0.7">70% 이상</option><option value="0.8">80% 이상</option></select></label>
-        <label><input type="checkbox" id="withText"> 인쇄 보고서에 학생 글 포함</label>
+        <label><input type="checkbox" id="withText" checked> 인쇄 보고서에 학생 글(수정 전·후) 포함</label>
       </div>
     </details>
   </section>
@@ -473,11 +480,43 @@ function printReport() {
     <tr><td>${sheets.map(s => h(s.title) + ' (' + h(s.area) + ')').join('<br>')}</td><td>${results.length}건</td><td>${t.e}</td><td>${t.w}</td><td>${t.ok}명</td>
     <td>비슷한 글 ${dup.pairs.length}쌍 · 같은 문장 ${dup.shared.length}개 · 반복 ${dup.inner.length}개</td></tr></table>
     <p>바이트 한도: ${h(lim) || '없음'} · 중복 기준: 글자 ${Math.round($('#minSim').value * 100)}% 이상 겹침</p>
-    <p style="text-align:right">점검자 __________ (인) &nbsp; 확인 __________ (인)</p>`;
-  const prev = view; view = 'all'; render();
+    <p style="text-align:right">점검자 __________ (인) &nbsp; 확인 __________ (인)</p>` + reportTable();
   document.body.classList.toggle('noText', !$('#withText').checked);
   window.print();
-  view = prev; render();
+}
+
+// 보고서 학생별 표: 수정 전 · 수정 후(고친 부분 초록) · 결과(다 고침 / 남은 지적)
+function reportTable() {
+  const withText = $('#withText').checked, showName = $('#showNames').checked;
+  const list = results.filter(r => r.iss.length || edits.has(keyOf(r)));
+  let fixedN = 0, leftN = 0;
+  const rows = list.map(r => {
+    const after = afterOf(r), left = check(after, r.area), mine = edits.has(keyOf(r));
+    if (after !== r.text) fixedN++;
+    leftN += left.length;
+    const result = left.length
+      ? `<b>${left.some(x => x.lv === 'error') ? '🔴' : '🟡'} 남은 지적 ${left.length}</b><ul>${left.map(x => `<li>${h(after.slice(x.s, x.e).slice(0, 15))} · ${h(x.msg.split(/[.(]/)[0])}</li>`).join('')}</ul>`
+      : `<b class="ok-t">✅ ${after !== r.text ? '다 고침' : '통과'}</b>`;
+    return `<tr><td class="who"><b>${h(r.id)}</b><br><small>${h(r.sub || r.area)}</small></td><td class="who">${showName ? h(r.name || '') : ''}</td>
+      ${withText ? `<td class="body">${marked(r.text, r.iss)}</td><td class="body">${mine ? '<span class="badge">✏️ 직접 고침</span><br>' : ''}${diffHtml(r.text, after)}</td>` : ''}
+      <td>${result}</td></tr>`;
+  }).join('');
+  return `<p>고친 학생 ${fixedN}명 · 남은 지적 ${leftN}개</p>
+    <table class="rep"><tr><th>번호</th><th>이름</th>${withText ? '<th>수정 전</th><th>수정 후 <small>(초록 = 고친 부분)</small></th>' : ''}<th>결과</th></tr>${rows || '<tr><td colspan="5">지적이 있던 학생이 없어요 ✅</td></tr>'}</table>`;
+}
+
+// 수정 전과 비교해서 바뀐 낱말을 초록색으로 (낱말 단위 비교)
+function diffHtml(a, b) {
+  const A = a.split(/(\s+)/), B = b.split(/(\s+)/), n = A.length, m = B.length;
+  const L = Array.from({ length: n + 1 }, () => new Uint16Array(m + 1));
+  for (let i = n - 1; i >= 0; i--) for (let j = m - 1; j >= 0; j--) L[i][j] = A[i] === B[j] ? L[i + 1][j + 1] + 1 : Math.max(L[i + 1][j], L[i][j + 1]);
+  let out = '', i = 0, j = 0;
+  while (j < m) {
+    if (i < n && A[i] === B[j]) { out += h(B[j]); i++; j++; }
+    else if (i < n && L[i + 1][j] >= L[i][j + 1]) i++;
+    else { out += /^\s+$/.test(B[j]) ? h(B[j]) : `<mark class="fixed">${h(B[j])}</mark>`; j++; }
+  }
+  return out;
 }
 
 // ---------- 이벤트 ----------
