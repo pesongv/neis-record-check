@@ -331,6 +331,18 @@ assert.strictEqual(applyFixes('만들수 없음.', check('만들수 없음.', '�
   assert.strictEqual(limitOf({ area: '세특' }), 0, '과목 없는 세특 출력본은 한도 없음');
 }
 
+// 과목세특 최종 출력본: 과목·학년은 묶음 첫 줄에만, 학기·번호는 줄마다, 쪽마다 제목 반복, 새 쪽 첫 줄에 과목만 있는 줄
+{
+  const H = ['과목', '', '학년', '', '학기', '', '번 호', '', '성  명', '', '', '성취수준', '', '', '학교자율시간', '', '세부능력 및 특기사항'];
+  const row = (subj, gr, sem, no, name, text) => { const r = Array(17).fill(''); Object.assign(r, { 0: subj, 2: gr, 4: sem, 6: no, 8: name, 16: text }); return r; };
+  const rows = [['1학년 3반'], H, row('체육', 1, 1, 1, '가', '일 학기 글.'), row('', '', '', '', '', '이어지는 글.'), row('', '', 1, 2, '나', '둘째 학생.'), ['', '', '', '', '', '', '', '', '', '', '', '', '', '', '', 1, '/', 3],
+    ['1학년 3반'], H, row('체육', 1, '', '', '', ''), row('', '', 2, 1, '가', '이 학기 글.'), row('', '', 2, 2, '나', '이 학기 둘째.')];
+  const hd = findHeader(rows), head = rows[hd].map(String), ids = idCols(head, rows.slice(hd + 1));
+  const recs = sheetRecords(rows, hd, pickTextCol(rows, hd), ids, guessArea('과목세특 ' + head.join(' ')));
+  assert.deepStrictEqual(recs.map(r => [r.id, r.sub, r.text]), [['3-1', '1학기 · 체육', '일 학기 글. 이어지는 글.'], ['3-1', '2학기 · 체육', '이 학기 글.'],
+    ['3-2', '1학기 · 체육', '둘째 학생.'], ['3-2', '2학기 · 체육', '이 학기 둘째.']]);
+}
+
 // 맞춤법 사전 (화면용 엔진을 node에서 브라우저인 척 실행)
 const zlib = require('zlib'), fsx = require('fs');
 global.window = global; global.document = { currentScript: null };

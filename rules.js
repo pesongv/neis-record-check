@@ -619,6 +619,7 @@ function sheetRecords(rows, hd, col, ids, area) {
   const areaOf = v => /진로/.test(v) ? '진로' : /동아리/.test(v) ? '동아리' : /봉사/.test(v) ? '봉사' : /자율|자치/.test(v) ? '자율' : null;
 
   let brk = false; // 쪽이 넘어감 (반복 제목 줄을 지나옴)
+  let lastSubj = '', lastSem = ''; // 과목·학기는 묶음 첫 줄에만 적히고 아래 줄은 비어 있는 출력본 → 위 값을 이어 씀
   let endSp = false; // 앞 칸 글이 빈칸·줄바꿈으로 끝났는지 (쪽이 넘어가며 잘린 곳에 띄어쓰기 살리기)
   body.forEach((r, n) => {
     const raw = String(r[col] ?? '').replace(/_x000D_/g, '');
@@ -638,8 +639,10 @@ function sheetRecords(rows, hd, col, ids, area) {
     let rowArea = !av ? null : isFree ? '자유학기' : areaOf(av);
     let rowSub = isFree && av ? av.replace(/\s/g, '').replace(/활동$/, '') : undefined;
     if (rowSub && /^(영역|자유학기활동상황)$/.test(rowSub)) rowArea = rowSub = undefined;
-    const subj = subjCol >= 0 ? String(r[subjCol] ?? '').trim() : '';
-    const sem = semCol >= 0 ? String(r[semCol] ?? '').replace(/\D/g, '') : '';
+    let subj = subjCol >= 0 ? String(r[subjCol] ?? '').trim() : '';
+    if (subjCol >= 0) { if (/학년.*반/.test(subj)) subj = ''; subj = lastSubj = subj || lastSubj; }
+    let sem = semCol >= 0 ? String(r[semCol] ?? '').replace(/\D/g, '') : '';
+    if (semCol >= 0) sem = lastSem = sem || lastSem;
     if (subj) { rowArea = '세특'; rowSub = sem ? `${sem}학기 · ${subj}` : subj; }
     const sameStu = prev && (!id || id === prev.id) && (!name || !prev.name || name === prev.name);
     const sameArea = !rowArea || (prev && rowArea === prev.area && (rowSub ?? '') === (prev.sub ?? ''));
