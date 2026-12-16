@@ -610,7 +610,9 @@ function sheetRecords(rows, hd, col, ids, area) {
   const areaOf = v => /진로/.test(v) ? '진로' : /동아리/.test(v) ? '동아리' : /봉사/.test(v) ? '봉사' : /자율|자치/.test(v) ? '자율' : null;
 
   let brk = false; // 쪽이 넘어감 (반복 제목 줄을 지나옴)
+  let endSp = false; // 앞 칸 글이 빈칸·줄바꿈으로 끝났는지 (쪽이 넘어가며 잘린 곳에 띄어쓰기 살리기)
   body.forEach((r, n) => {
+    const raw = String(r[col] ?? '').replace(/_x000D_/g, '');
     let text = String(r[col] ?? '').replace(/_x000D_/g, '').replace(/\r\n?/g, '\n').trim(); // 칸 안 줄바꿈은 그대로
     if (r.map(norm).join('|') === headKey || (norm(r[col]) && norm(r[col]) === norm(rows[hd][col]))) return brk = true; // 반복 제목 줄
     if (/^(번호|번|학번|출석번호)$/.test(norm(r[ids.num])) || /^(성명|이름)$/.test(norm(r[ids.name]))) return brk = true; // 모양이 조금 다른 제목 줄
@@ -634,13 +636,13 @@ function sheetRecords(rows, hd, col, ids, area) {
     const newItem = areaCol >= 0 && id && rowArea && !brk;
     if (sameStu && sameArea && !newItem) { // 이어지는 줄 (다음 쪽으로 넘어간 글 포함)
       if (text) brk = false;
-      if (text) prev.text += (/[.!?]$/.test(prev.text) ? ' ' : '') + text;
+      if (text) { prev.text += (/[.!?]$/.test(prev.text) || endSp || /^\s/.test(raw) ? ' ' : '') + text; endSp = /\s$/.test(raw); }
       if (name && !prev.name) prev.name = name;
       return;
     }
     if (!text && !id) return;
     if (!rowArea && areaCol >= 0 && prev) { rowArea = prev.area; rowSub = prev.sub; } // 영역 칸이 빈 줄은 위 영역
-    brk = false;
+    brk = false; endSp = /\s$/.test(raw);
     recs.push({ id: id || (prev && sameStu ? prev.id : `엑셀 ${hd + n + 2}번째 줄`), name: name || (sameStu ? prev.name : ''), area: rowArea || area, ...(rowSub && { sub: rowSub }), text });
   });
   // 번호 순서대로 (반 → 번호). 번호를 못 찾은 줄은 뒤로.

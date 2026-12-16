@@ -293,6 +293,18 @@ assert.ok(more('협동의 중요성을 깊이 깨달음.').includes('협동의 �
 assert.ok(more('많은 것을 느낌.').includes('많은 것을 느끼고 활동에 더욱 적극적으로 참여함.'), '을/를 + 느낌은 다시 지적');
 assert.ok(more('소중함을 느꼈음.').includes('소중함을 느끼고 점차 달라진 태도를 보임.'));
 
+// 세특 출력본 모양 (번호 | 성명 | 학년 | 세부능력 및 특기사항, 쪽 번호가 '1' '/' '12' 세 칸에 나뉨, 쪽마다 제목 반복)
+{
+  const pg = (n) => [['1학년 3반'], [], ['번 호', '성  명', '학 년', '세부능력 및 특기사항']];
+  const rows = [...pg(), [1, '가짜하나', 1, '기본 기술을 꾸준히 연습함.'], [], ['', '', '', '', '', 1, '/', 12],
+    ...pg(), [2, '가짜둘', 1, '기록을 측정하여 그래프로 정리하고 '], [], ['', '', '', '', '', 2, '/', 12],
+    ...pg(), [2, '가짜둘', 1, '꾸준히 연습함.'], [3, '가짜셋', 1, '체력 측정 결과를 분석함.']];
+  const hd = findHeader(rows), head = rows[hd].map(String), ids = idCols(head, rows.slice(hd + 1));
+  const recs = sheetRecords(rows, hd, pickTextCol(rows, hd), ids, guessArea('세특 ' + head.join(' ')));
+  assert.deepStrictEqual(recs.map(r => [r.id, r.area, r.text]), [['3-1', '세특', '기본 기술을 꾸준히 연습함.'],
+    ['3-2', '세특', '기록을 측정하여 그래프로 정리하고 꾸준히 연습함.'], ['3-3', '세특', '체력 측정 결과를 분석함.']]);
+}
+
 // 맞춤법 사전 (화면용 엔진을 node에서 브라우저인 척 실행)
 const zlib = require('zlib'), fsx = require('fs');
 global.window = global; global.document = { currentScript: null };
