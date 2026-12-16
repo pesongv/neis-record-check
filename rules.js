@@ -67,7 +67,6 @@ const RULES = [
   [/몇(번|명|개|가지)/g, m => '몇 ' + m[1], "띄어 쓰기 (몇 번)", 'warn'],
   [/되어지|잊혀지|쓰여지|읽혀지|불려지|놓여지|짜여지|믿겨지/g, null, "이중 피동 표현 (되어짐 → 됨)", 'warn'],
   [/것 같음|것 같다|듯함/g, null, "추측 표현 → 관찰한 사실로 쓰기", 'warn'],
-  [/방과후/g, null, "방과후학교 활동 내용은 세특·창체에 쓰지 않아요 (기재요령). 해당 없으면 무시", 'warn'],
 ];
 
 // 영역 추정: 파일 이름, 시트 이름, 머리글에서
@@ -141,14 +140,16 @@ function check(text, area = '공통', limit = LIMITS[area] || 0) {
   // 문장 끝: 개조식이면 됨 (~함, ~임, ~이끎, ~만듦, '성실한 태도.' 같은 명사 끝)
   // '~다.', '~요.' 서술형은 고칠 곳, '~하며.', '~하고.'처럼 덜 끝난 문장은 확인
   if (!['수상', '독서', '봉사'].includes(area)) {
-    each(/([가-힣])\.(?=\s|$)/g, (m, s) => {
-      const j = jong(m[1]);
+    each(/([가-힣]+)\.(?=\s|$)/g, (m, s) => {
+      const w = m[1], last = w.slice(-1), e = s + w.length, j = jong(last);
       if (j === 16 || j === 10) return; // 받침 ㅁ, ㄻ (명사형 어미)
-      if (/[다요]/.test(m[1])) add(s, s + 1, 'error', "'~다', '~요'로 끝나는 서술형이에요. '~함', '~임' 같은 개조식으로");
-      else if (/[며고서면게지]/.test(m[1])) add(s, s + 1, 'warn', '문장이 덜 끝난 것 같아요. 끝맺음을 확인');
+      if (/[다요]/.test(last)) {
+        const f = toNoun(w);
+        add(f ? e - f[0] : e - 1, e, 'error', "'~다', '~요'로 끝나는 서술형이에요. '~함', '~임' 같은 개조식으로", f?.[1]);
+      } else if (/[며고서면게지]/.test(last)) add(e - 1, e, 'warn', '문장이 덜 끝난 것 같아요. 끝맺음을 확인');
     });
     const t = text.trimEnd();
-    if (!t.endsWith('.')) add(t.length - 1, t.length, 'warn', '마침표로 끝나지 않아요');
+    if (!/[.)]$/.test(t)) add(t.length - 1, t.length, 'warn', '마침표로 끝나지 않아요');
   }
   // 바이트 한도: 넘치기 시작하는 글자부터 끝까지 표시
   const total = bytes(text);
@@ -362,6 +363,26 @@ function isHeaderish(t) {
   if (!n || n.length > 25 || /[.!?]\s*$/.test(String(t).trim())) return false;
   return /(특기사항|종합의견|세부능력|활동상황|발달상황|활동내용|이수시간|희망분야|영역|과목|시간|비고)$/.test(n)
     || String(t).split(/[\s(/)]+/).filter(Boolean).every(w => TABLE_WORDS.has(w));
+}
+
+// 서술형 끝 → 개조식: [바꿀 끝 글자 수, 바꿀 말] (했다→함, 됐다→됨, 이다→임, 있다→있음, 한다→함)
+function toNoun(w) {
+  const setJ = (c, j) => String.fromCharCode(c.charCodeAt(0) - jong(c) + j);
+  const nounOf = c => jong(c) ? c + '음' : setJ(c, 16);   // 읽→읽음, 하→함, 이→임
+  let m;
+  if ((m = w.match(/(하였다|했다|한다|했어요|해요|합니다|하였습니다|했습니다)$/))) return [m[1].length, '함'];
+  if ((m = w.match(/(되었다|됐다|된다|됐어요|돼요|됩니다)$/))) return [m[1].length, '됨'];
+  if ((m = w.match(/(이에요|입니다)$/))) return [m[1].length, '임'];
+  if (/는다$/.test(w)) return null;                         // 돕는다 등은 직접 고치기
+  if ((m = w.match(/([가-힣])([었았였])다$/)) ) return [3, nounOf(m[1])];  // 읽었다→읽음, 이었다→임
+  if ((m = w.match(/([가-힣])다$/))) {
+    const c = m[1], j = jong(c);
+    if (j === 20 && c !== '있') return [2, nounOf(setJ(c, 0))];          // 냈다→냄, 갔다→감, 좋았다는 위에서
+    if (j === 4 && w.length > 2) return [2, setJ(c, 16)];  // 본다→봄, 간다→감
+    return [2, nounOf(c)];                                  // 이다→임, 있다→있음
+  }
+  if ((m = w.match(/([가-힣])(어|아)요$/)) && jong(m[1])) return [3, m[1] + '음']; // 있어요→있음
+  return null;
 }
 
 function sheetRecords(rows, hd, col, ids, area) {

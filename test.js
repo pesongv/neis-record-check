@@ -8,7 +8,7 @@ assert.ok(msgs('유튜브 영상을 보고 발표함.').includes('error:유튜�
 assert.ok(msgs('구글 클래스룸에 과제를 제출함.').includes('error:구글 클래스룸'));
 assert.ok(msgs('교내 과학 대회에서 수상함.').includes('error:대회'));
 assert.deepStrictEqual(msgs('교내 과학 대회 금상', '수상'), []);
-assert.ok(msgs('친구를 도왔다.').includes('error:다'));
+assert.ok(msgs('친구를 도왔다.').includes('error:왔다'));
 assert.ok(msgs('역활을 맡음.').includes('error:역활'));
 assert.ok(msgs('할수 있음.').some(m => m.startsWith('warn:할수')));
 assert.ok(msgs('기간은 3월~6월임.').includes('error:~'));
@@ -189,4 +189,12 @@ assert.deepStrictEqual(cr.map(r => `${r.id}|${r.name}|${r.area}|${r.text}`), [
   '7-1|가상갑|진로|진로 탐색 활동에 참여함.',
   '7-2|가상을|자율|친구들의 의견을 경청하는 태도가 돋보임.',
   '7-2|가상을|진로|직업 체험 보고서를작성함.']);
+
+// 서술형 끝 자동 고치기, ')' 끝 허용, 방과후 지적 안 함
+const fx = x => applyFixes(x, check(x, '세특'));
+assert.deepStrictEqual(['실험에 참여했다.', '보고서를 작성하였다.', '성실한 학생이다.', '관심이 있다.', '역할을 잘 해냈다.', '책을 읽었다.', '발표했어요.', '열심히 노력하는 학생이었다.'].map(fx),
+  ['실험에 참여함.', '보고서를 작성함.', '성실한 학생임.', '관심이 있음.', '역할을 잘 해냄.', '책을 읽음.', '발표함.', '열심히 노력하는 학생임.']);
+assert.strictEqual(fx('친구를 돕는다.'), '친구를 돕는다.');
+assert.deepStrictEqual(check('배드민턴 기술을 익힘 (방과후)', '세특'), []);
+assert.deepStrictEqual(check('방과후 활동에 성실히 참여함.', '세특'), []);
 console.log('모든 점검 통과');
