@@ -197,4 +197,9 @@ assert.deepStrictEqual(['실험에 참여했다.', '보고서를 작성하였다
 assert.strictEqual(fx('친구를 돕는다.'), '친구를 돕는다.');
 assert.deepStrictEqual(check('배드민턴 기술을 익힘 (방과후)', '세특'), []);
 assert.deepStrictEqual(check('방과후 활동에 성실히 참여함.', '세특'), []);
+
+// 학생 입장 표현: 문장 끝에서만, 추천 말 붙음
+assert.deepStrictEqual(check('배움을 실천함. 이해한 내용을 발표함.', '세특'), []);
+const vw = check('협동의 중요성을 배움. 원리를 이해함.', '세특');
+assert.deepStrictEqual(vw.map(i => i.alts[0]), ['익혀 활용함', '설명함']);
 console.log('모든 점검 통과');

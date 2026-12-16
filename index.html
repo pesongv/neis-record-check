@@ -97,6 +97,8 @@
   table.rec td.iss { font-size: 13px; }
   table.rec td.iss ul { list-style: none; margin: 0; padding: 0; }
   table.rec td.iss li { padding: 2px 0; }
+  table.rec .alts { margin: 3px 0 2px 18px; display: flex; flex-wrap: wrap; gap: 4px; align-items: center; color: var(--sub); }
+  table.rec .alts button { padding: 2px 8px; font-size: 12px; border-radius: 999px; background: #eef4ff; color: #3b5bdb; font-weight: 700; }
   table.rec .mini { display: flex; gap: 4px; margin-top: 6px; }
   table.rec .mini button { padding: 4px 8px; font-size: 12px; font-weight: 700; background: #eef1f6; color: #374151; border-radius: 6px; }
   table.rec .mini button.copy { margin: 0; background: #ebfbee; color: var(--green); }
@@ -365,7 +367,7 @@ function row(r, i) {
     <td class="aft" data-act="edit">${edited ? `<textarea>${h(afterOf(r))}</textarea>` : fixedHtml(r.text, r.iss)}
       <div class="b left"></div>
       <div class="mini"><button class="copy" data-act="copy">📋 복사</button>${edited ? '<button data-act="reset">↺ 자동 수정본으로</button>' : ''}</div></td>
-    <td class="iss">${r.iss.length ? `<ul>${r.iss.map(x => `<li class="${x.lv}-t">${x.lv === 'error' ? '🔴' : '🟡'} <b>${h(r.text.slice(x.s, x.e).slice(0, 20))}${x.e - x.s > 20 ? '…' : ''}</b>${x.fix != null ? ` → <b class="ok-t">${h(x.fix) || '(지우기)'}</b>` : ''} <span style="color:var(--sub)">${h(x.msg)}</span></li>`).join('')}</ul>` : '<span class="ok-t">✅ 통과</span>'}</td>
+    <td class="iss">${r.iss.length ? `<ul>${r.iss.map(x => `<li class="${x.lv}-t">${x.lv === 'error' ? '🔴' : '🟡'} <b>${h(r.text.slice(x.s, x.e).slice(0, 20))}${x.e - x.s > 20 ? '…' : ''}</b>${x.fix != null ? ` → <b class="ok-t">${h(x.fix) || '(지우기)'}</b>` : ''} <span style="color:var(--sub)">${h(x.msg)}</span>${x.alts ? `<div class="alts">추천: ${x.alts.map(a => `<button data-act="alt" data-from="${h(r.text.slice(x.s, x.e))}" data-to="${h(a)}">${h(a)}</button>`).join('')}</div>` : ''}</li>`).join('')}</ul>` : '<span class="ok-t">✅ 통과</span>'}</td>
   </tr>`;
 }
 
@@ -457,8 +459,14 @@ $('#listView').addEventListener('click', e => {
   if (!act || !art) return;
   const r = results[art.dataset.i];
   if (act === 'edit') { edits.set(keyOf(r), applyFixes(r.text, r.iss)); render(); document.querySelector(`.stu[data-i="${art.dataset.i}"] textarea`)?.focus(); return; }
-  if (act !== 'copy') return;
   if (act === 'reset') { edits.delete(keyOf(r)); render(); return; }
+  if (act === 'alt') { // 추천 말로 바꾸기: 수정 후 글에서 문장 끝의 그 표현을 바꿈
+    const { from, to } = e.target.closest('button').dataset, cur = afterOf(r);
+    const m = [...cur.matchAll(new RegExp(from.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(?=\\s*(\\.|$))', 'g'))][0];
+    if (m) { edits.set(keyOf(r), cur.slice(0, m.index) + to + cur.slice(m.index + from.length)); render(); }
+    return;
+  }
+  if (act !== 'copy') return;
   // 복사: 권한 창 없이 바로 복사되는 방식 (파일을 더블클릭해 열어도 작동)
   const ta = Object.assign(document.createElement('textarea'), { value: afterOf(r) });
   document.body.append(ta); ta.select();

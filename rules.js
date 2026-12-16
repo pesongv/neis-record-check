@@ -31,6 +31,13 @@ const EN_OK = ['CEO', 'PD', 'UCC', 'SNS', 'PAPS', 'PPT', 'kg', 'g', 'cm', 'm', '
 
 // 학생 입장 표현 (🟡)
 const STUDENT_VIEW = ['라고 느낌', '느꼈음', '생각함', '다짐함', '배움', '알게 됨', '이해함', '깨달음'];
+// 학생 입장 표현 → 교사가 본 행동으로 바꿔 쓸 말 (문장 끝에 올 때만 지적)
+const VIEW_ALTS = {
+  '라고 느낌': ['라고 소감을 발표함', '라고 소감문에 작성함'], '느꼈음': ['소감을 발표함', '소감문으로 작성함'],
+  '생각함': ['의견을 제시함', '의견을 발표함'], '다짐함': ['계획을 세움', '실천 계획을 발표함'],
+  '배움': ['익혀 활용함', '실습함'], '알게 됨': ['탐구함', '조사하여 정리함'],
+  '이해함': ['설명함', '정리하여 발표함', '적용하여 해결함'], '깨달음': ['성찰하여 기록함', '소감을 발표함'],
+};
 const TEACHER_VIEW = '~발표함, ~기록함, ~하는 모습을 보임, ~대안을 제시함, ~한 모습이 돋보임';
 
 // 자주 틀리는 맞춤법 (🔴). 쓰면서 계속 추가하세요.  '틀린 말': '바른 말'
@@ -97,7 +104,7 @@ const RE = {
   subst: new RegExp(words(Object.keys(SUBST)), 'gi'),
   org: new RegExp(words(ORGS) + '|[가-힣]{2,}대학교', 'g'),
   contest: new RegExp(words(CONTEST), 'g'),
-  view: new RegExp(words(STUDENT_VIEW), 'g'),
+  view: new RegExp(`(${words(STUDENT_VIEW)})(?=\\s*(\\.|$))`, 'g'),
   miss: new RegExp(words(Object.keys(MISSPELL)), 'g'),
 };
 const substKey = Object.fromEntries(Object.entries(SUBST).map(([k, v]) => [k.toLowerCase(), v]));
@@ -134,7 +141,7 @@ function check(text, area = '공통', limit = LIMITS[area] || 0) {
   each(/\d{4}\s*[./년-]\s*\d{1,2}\s*[./월-]\s*\d{1,2}[.일]?/g, (m, s, e) => {
     if (!/^\d{4}\.\d{2}\.\d{2}\.$/.test(m[0])) add(s, e, 'warn', '날짜는 2026.03.01. 형식으로');
   });
-  each(RE.view, (m, s, e) => add(s, e, 'warn', `학생 입장 표현이에요. 교사가 관찰한 표현으로 (${TEACHER_VIEW})`));
+  each(RE.view, (m, s, e) => { add(s, e, 'warn', '학생 입장 표현이에요. 교사가 본 행동으로 바꿔 보세요'); out.at(-1).alts = VIEW_ALTS[m[0]]; });
   each(/ {2,}/g, (m, s, e) => add(s, e, 'warn', '빈칸이 두 번 이상', ' '));
 
   // 문장 끝: 개조식이면 됨 (~함, ~임, ~이끎, ~만듦, '성실한 태도.' 같은 명사 끝)
